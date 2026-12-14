@@ -5,21 +5,45 @@ import {
   CloudSun, Droplets, MapPin, Moon, RefreshCw, Search, Sun, Wind,
 } from 'lucide-vue-next'
 import AppHeader from '../components/AppHeader.vue'
-import api from '../api/axios'
-import { extractErrorMessage } from '../api/errors'
-import { useAuthStore } from '../store/auth'
 import { useI18n } from '../i18n'
 
-const auth = useAuthStore()
-const locationKey = computed(() => {
-  return auth.user?.id ? `qulay_weather_location_${auth.user.id}` : 'qulay_weather_location_guest'
-})
-const DEFAULT_LOCATION = {
-  id: 1512569,
-  name: 'Toshkent', admin1: 'Toshkent shahri', country: "O'zbekiston",
-  country_code: 'UZ', lat: 41.26465, lon: 69.21627,
+// Ob-havo uchun to'g'ridan-to'g'ri open-meteo.com API — backend proxy kerak emas
+async function geoSearch(query, countryCode = '', lang = 'uz') {
+  const geoLang = lang === 'ru' ? 'ru' : 'en'
+  const params = new URLSearchParams({ name: query.trim(), count: '8', language: geoLang, format: 'json' })
+  if (countryCode) params.append('countryCode', countryCode.toUpperCase())
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`)
+  if (!r.ok) throw new Error('geo')
+  const data = await r.json()
+  return (data.results || []).map(x => ({
+    id: x.id, name: x.name, admin1: x.admin1 || '', country: x.country || '',
+    country_code: x.country_code || '', lat: x.latitude, lon: x.longitude,
+  }))
 }
+
+async function geoById(id, lang = 'uz') {
+  const geoLang = lang === 'ru' ? 'ru' : 'en'
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/get?id=${id}&language=${geoLang}`)
+  if (!r.ok) return null
+  const x = await r.json()
+  if (!x?.id) return null
+  return { id: x.id, name: x.name, admin1: x.admin1 || '', country: x.country || '', country_code: x.country_code || '', lat: x.latitude, lon: x.longitude }
+}
+
+async function fetchForecast(lat, lon) {
+  const params = new URLSearchParams({
+    latitude: lat, longitude: lon, timezone: 'auto', forecast_days: '14',
+    current: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,precipitation,surface_pressure,weather_code,is_day',
+    hourly: 'temperature_2m,precipitation_probability,weather_code',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,sunrise,sunset',
+  })
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`)
+  if (!r.ok) throw new Error('forecast')
+  return r.json()
+}
+
 const { t, language, locale: currentLocale } = useI18n()
+const locationKey = 'qulay_weather_location'
 
 // Ob-havo API uz, ru va en tillarini qo'llab-quvvatlaydi
 const weatherApiLanguage = computed(() => ['uz', 'ru', 'en'].includes(language.value) ? language.value : 'uz')
@@ -44,6 +68,11 @@ const countryNames = {
     AF: "Afghanistan", CN: "China", IN: "India", IR: "Iran",
     AE: "UAE", SA: "Saudi Arabia", DE: "Germany", FR: "France",
   },
+}
+const DEFAULT_LOCATION = {
+  id: 1512569,
+  name: 'Toshkent', admin1: 'Toshkent shahri', country: "O'zbekiston",
+  country_code: 'UZ', lat: 41.26465, lon: 69.21627,
 }
 const countryOptions = computed(() => {
   const map = countryNames[language.value] || countryNames.uz
@@ -180,20 +209,14 @@ function searchCity() {
   searchTimer = setTimeout(async () => {
     searchLoading.value = true
     try {
-      const { data } = await api.get('/weather/search/', {
-        params: { q: cityQuery.value.trim(), country: country.value, lang: weatherApiLanguage.value },
-      })
+      const results = await geoSearch(cityQuery.value.trim(), country.value, weatherApiLanguage.value)
       if (requestId === searchRequestId) {
-        suggestions.value = data.results || []
+        suggestions.value = results
         searched.value = true
       }
-    } catch (requestError) {
+    } catch {
       if (requestId === searchRequestId) {
-        if (requestError?.response?.status === 503) {
-          error.value = t('weather.errorUnavailable')
-        } else {
-          error.value = extractErrorMessage(requestError, t('weather.error'))
-        }
+        error.value = t('weather.error')
       }
     } finally {
       if (requestId === searchRequestId) searchLoading.value = false
@@ -210,7 +233,7 @@ function selectLocation(item) {
   cityQuery.value = [item.name, item.admin1, item.country].filter(Boolean).join(', ')
   suggestions.value = []
   searched.value = false
-  localStorage.setItem(locationKey.value, JSON.stringify(item))
+  localStorage.setItem(locationKey, JSON.stringify(item))
   loadForecast()
 }
 
@@ -219,24 +242,53 @@ async function loadForecast(retryOnce = true) {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await api.get('/weather/forecast/', {
-      params: { lat: location.value.lat, lon: location.value.lon, lang: weatherApiLanguage.value },
-    })
-    forecast.value = data
+    const raw = await fetchForecast(location.value.lat, location.value.lon)
+    const cur = raw.current || {}
+    const hourlyRaw = raw.hourly || {}
+    const dailyRaw = raw.daily || {}
+    const times = hourlyRaw.time || []
+    const curTime = cur.time || ''
+    const startAt = Math.max(0, times.findIndex(h => h >= curTime))
+    forecast.value = {
+      current: {
+        time: curTime,
+        temperature: cur.temperature_2m,
+        apparent_temperature: cur.apparent_temperature,
+        humidity: cur.relative_humidity_2m,
+        wind_speed: cur.wind_speed_10m,
+        precipitation: cur.precipitation,
+        pressure: cur.surface_pressure,
+        weather_code: cur.weather_code,
+        is_day: cur.is_day === 1,
+      },
+      hourly: times.slice(startAt, startAt + 24).map((t2, i) => ({
+        time: t2,
+        temperature: (hourlyRaw.temperature_2m || [])[startAt + i],
+        precipitation_probability: (hourlyRaw.precipitation_probability || [])[startAt + i],
+        weather_code: (hourlyRaw.weather_code || [])[startAt + i],
+      })),
+      daily: (dailyRaw.time || []).map((d, i) => ({
+        date: d,
+        weather_code: (dailyRaw.weather_code || [])[i],
+        temperature_max: (dailyRaw.temperature_2m_max || [])[i],
+        temperature_min: (dailyRaw.temperature_2m_min || [])[i],
+        precipitation_sum: (dailyRaw.precipitation_sum || [])[i],
+        precipitation_probability: (dailyRaw.precipitation_probability_max || [])[i],
+        wind_speed_max: (dailyRaw.wind_speed_10m_max || [])[i],
+        sunrise: (dailyRaw.sunrise || [])[i],
+        sunset: (dailyRaw.sunset || [])[i],
+      })),
+      timezone: raw.timezone,
+    }
     lastUpdated.value = new Intl.DateTimeFormat(currentLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date())
-  } catch (requestError) {
-    // Render.com cold start yoki vaqtinchalik xato bo'lsa, 4 soniyadan so'ng bir marta qayta urinish
-    if (requestError?.response?.status === 503 && retryOnce) {
+  } catch {
+    if (retryOnce) {
       loading.value = false
       error.value = t('weather.retrying')
-      await new Promise(resolve => setTimeout(resolve, 4000))
+      await new Promise(res => setTimeout(res, 3000))
       return loadForecast(false)
     }
-    if (requestError?.response?.status === 503) {
-      error.value = t('weather.errorUnavailable')
-    } else {
-      error.value = extractErrorMessage(requestError, t('weather.error'))
-    }
+    error.value = t('weather.errorUnavailable')
   } finally {
     loading.value = false
   }
@@ -245,53 +297,31 @@ async function loadForecast(retryOnce = true) {
 async function updateLocationLanguage() {
   if (!location.value) return
   try {
-    const params = { lang: weatherApiLanguage.value }
-    if (location.value.id) {
-      params.id = location.value.id
-    } else if (location.value.name) {
-      params.q = location.value.name
-      if (location.value.country_code) params.country = location.value.country_code
-    } else {
-      return
-    }
-    const { data } = await api.get('/weather/search/', { params })
-    const updated = data.results?.[0]
+    const id = location.value.id
+    const updated = id
+      ? await geoById(id, weatherApiLanguage.value)
+      : (await geoSearch(location.value.name, location.value.country_code || '', weatherApiLanguage.value))[0]
     if (updated) {
-      location.value = {
-        ...location.value,
-        id: updated.id || location.value.id,
-        name: updated.name,
-        admin1: updated.admin1,
-        country: updated.country,
-        country_code: updated.country_code || location.value.country_code,
-      }
+      location.value = { ...location.value, ...updated }
       cityQuery.value = [location.value.name, location.value.admin1, location.value.country].filter(Boolean).join(', ')
-      localStorage.setItem(locationKey.value, JSON.stringify(location.value))
+      localStorage.setItem(locationKey, JSON.stringify(location.value))
     }
-  } catch {
-    // Tarmoq xatosi bo'lsa koordinatalar bo'yicha ishlashda davom etadi
-  }
+  } catch { /* tarmoq xatosi — davom etish */ }
 }
 
 function initLocation() {
-  let savedLocation
-  try {
-    savedLocation = JSON.parse(localStorage.getItem(locationKey.value) || 'null')
-  } catch {
-    savedLocation = null
-  }
-  const savedIsValid = savedLocation && Number.isFinite(Number(savedLocation.lat)) && Number.isFinite(Number(savedLocation.lon))
-  location.value = savedIsValid ? savedLocation : DEFAULT_LOCATION
+  let saved
+  try { saved = JSON.parse(localStorage.getItem(locationKey) || 'null') } catch { saved = null }
+  const valid = saved && Number.isFinite(Number(saved.lat)) && Number.isFinite(Number(saved.lon))
+  location.value = valid ? saved : DEFAULT_LOCATION
   country.value = location.value.country_code || ''
   cityQuery.value = [location.value.name, location.value.admin1, location.value.country].filter(Boolean).join(', ')
-  if (!savedIsValid) localStorage.setItem(locationKey.value, JSON.stringify(DEFAULT_LOCATION))
+  if (!valid) localStorage.setItem(locationKey, JSON.stringify(DEFAULT_LOCATION))
   loadForecast()
   updateLocationLanguage()
 }
 
-watch(() => auth.user?.id, () => {
-  initLocation()
-})
+watch(() => null, () => { initLocation() })
 
 watch(language, async () => {
   await updateLocationLanguage()
