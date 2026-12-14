@@ -214,7 +214,7 @@ function selectLocation(item) {
   loadForecast()
 }
 
-async function loadForecast() {
+async function loadForecast(retryOnce = true) {
   if (!location.value) return
   loading.value = true
   error.value = ''
@@ -225,6 +225,13 @@ async function loadForecast() {
     forecast.value = data
     lastUpdated.value = new Intl.DateTimeFormat(currentLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date())
   } catch (requestError) {
+    // Render.com cold start yoki vaqtinchalik xato bo'lsa, 4 soniyadan so'ng bir marta qayta urinish
+    if (requestError?.response?.status === 503 && retryOnce) {
+      loading.value = false
+      error.value = t('weather.retrying')
+      await new Promise(resolve => setTimeout(resolve, 4000))
+      return loadForecast(false)
+    }
     if (requestError?.response?.status === 503) {
       error.value = t('weather.errorUnavailable')
     } else {
@@ -350,7 +357,10 @@ onUnmounted(() => {
         <p v-if="searchLoading" class="mt-2 text-xs text-slate-500" role="status">{{ t('weather.loading') }}</p>
       </section>
 
-      <p v-if="error" class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200" role="alert">{{ error }}</p>
+      <div v-if="error" class="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200 flex items-center justify-between gap-3" role="alert">
+        <span>{{ error }}</span>
+        <button v-if="!loading" type="button" class="shrink-0 text-xs font-semibold underline text-red-700 dark:text-red-300 hover:no-underline" @click="loadForecast()">{{ t('weather.retry') }}</button>
+      </div>
 
       <section v-if="loading && !forecast" class="card p-6 sm:p-8 mb-6 animate-pulse" :aria-label="t('common.loading')">
         <div class="h-5 w-44 rounded bg-slate-200 dark:bg-slate-700 mb-5"></div>

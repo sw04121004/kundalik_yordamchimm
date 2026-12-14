@@ -184,114 +184,79 @@ const timeBasedPrompts = computed(() => {
   }
 })
 </script>
-
 <template>
-  <div class="dashboard-page relative min-h-screen bg-slate-50 dark:bg-[#111318] text-slate-800 dark:text-slate-100 transition-colors duration-200 overflow-x-hidden">
-    
+  <div class="dashboard-page relative min-h-screen text-slate-800 dark:text-slate-100 overflow-x-hidden">
     <div class="relative z-10">
       <AppHeader />
-
       <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
 
         <!-- Greeting + Search -->
         <section class="mb-10 animate-fadeUp text-center flex flex-col items-center">
-          <div class="inline-flex items-center justify-center gap-3 mb-2 px-5 py-2 rounded-2xl bg-white dark:bg-[#1d2523] border border-slate-200 dark:border-white/10 shadow-sm">
-            <Sun class="w-6 h-6 text-brand-700 dark:text-brand-300" aria-hidden="true" />
-            <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 tracking-tight">
+          <div class="inline-flex items-center gap-2.5 mb-3 px-5 py-2.5 rounded-2xl bg-white/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/8 shadow-sm backdrop-blur-sm">
+            <span class="text-xl animate-wiggle">{{ greeting.icon }}</span>
+            <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
               {{ greeting.text }}<span v-if="auth.user?.first_name || auth.user?.username">, {{ auth.user.first_name || auth.user.username }}</span>!
             </h1>
           </div>
-          <p class="text-slate-500 dark:text-slate-400 text-sm sm:text-base mb-6 font-medium">{{ t('dash.prompt') }}</p>
-
-          <!-- Search Bar -->
-          <div class="relative w-full max-w-xl mx-auto group">
-            <div class="relative">
-              <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 pointer-events-none" aria-hidden="true" />
-              <input
-                v-model="search"
-                type="text"
-                class="input !pl-11 !py-3 !rounded-2xl shadow-sm text-sm bg-white dark:bg-[#1d2523] border-slate-200 dark:border-white/10 focus:ring-2 focus:ring-brand-500/50 focus:border-brand-500 transition-all duration-200"
-                :placeholder="t('dash.search')"
-              />
-              <button v-if="search" @click="search=''" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 focus:outline-none transition-transform hover:scale-125">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          <p class="text-slate-500 dark:text-slate-400 text-sm mb-7 font-medium">{{ t('dash.prompt') }}</p>
+          <div class="relative w-full max-w-xl mx-auto">
+            <Search class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" aria-hidden="true" />
+            <input v-model="search" type="text" class="input !pl-11 !py-3.5 text-sm shadow-md" :placeholder="t('dash.search')" />
+            <transition name="pop">
+              <button v-if="search" class="absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/10 transition-all" @click="search=''">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
               </button>
-            </div>
+            </transition>
           </div>
         </section>
 
-        <!-- Quick Actions (Tezkor Takliflar) -->
+        <!-- Quick Actions -->
         <section v-if="!isSearching" class="mb-10 animate-fadeUp">
-          <div class="flex items-center gap-2 mb-3">
-            <Bot class="w-5 h-5 text-brand-700 dark:text-brand-300" aria-hidden="true" />
-            <span class="text-sm font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider">{{ t('dash.ask') }}</span>
+          <div class="flex items-center gap-2 mb-3.5">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center bg-brand-100 dark:bg-brand-900/40 text-brand-600 dark:text-brand-300"><Bot class="w-4 h-4" /></span>
+            <span class="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ t('dash.ask') }}</span>
           </div>
-          <div class="flex flex-wrap gap-2.5">
-            <router-link
-              v-for="(action, i) in timeBasedPrompts"
-              :key="i"
-              :to="{ name: 'ai-assistant', query: { q: action.prompt, p: action.purpose } }"
-              class="inline-flex items-center px-4 py-2.5 rounded-2xl text-sm font-medium transition-all duration-200 cursor-pointer border border-slate-200 dark:border-white/10 bg-white dark:bg-[#1d2523] text-slate-700 dark:text-slate-200 hover:border-brand-500/50 hover:text-brand-700 dark:hover:text-brand-300 hover:-translate-y-0.5"
-            >
-              {{ action.text }}
-            </router-link>
-            <router-link
-              :to="{ name: 'weather' }"
-              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-medium transition-all duration-200 border border-brand-200/70 dark:border-brand-700/50 bg-brand-50/70 dark:bg-brand-900/20 text-brand-800 dark:text-brand-200 hover:-translate-y-0.5"
-            >
-              <CloudSun class="w-4 h-4" aria-hidden="true" /> {{ t('weather.title') }}
+          <div class="flex flex-wrap gap-2">
+            <router-link v-for="(a,i) in timeBasedPrompts" :key="i" :to="{ name: 'ai-assistant', query: { q: a.prompt, p: a.purpose } }" class="inline-flex items-center px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 border bg-white/80 dark:bg-white/4 border-slate-200/70 dark:border-white/8 text-slate-700 dark:text-slate-200 hover:border-brand-400/50 hover:text-brand-700 dark:hover:text-brand-300 hover:bg-brand-50/60 dark:hover:bg-brand-900/20 hover:-translate-y-0.5 shadow-sm backdrop-blur-sm">{{ a.text }}</router-link>
+            <router-link :to="{ name: 'weather' }" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 border border-sky-200/70 dark:border-sky-700/40 bg-sky-50/80 dark:bg-sky-900/20 text-sky-800 dark:text-sky-200 hover:-translate-y-0.5 shadow-sm">
+              <CloudSun class="w-4 h-4" /> {{ t('weather.title') }}
             </router-link>
           </div>
         </section>
 
-        <!-- Mening kunim (My Day widgets) -->
+        <!-- Mening kunim -->
         <section v-if="!isSearching" class="mb-10 animate-fadeUp">
-          <h2 class="text-sm font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-3.5 flex items-center gap-2">
-            <CalendarDays class="w-5 h-5 text-brand-700 dark:text-brand-300" aria-hidden="true" /> {{ t('dash.myDay') }}
-          </h2>
+          <div class="flex items-center gap-2 mb-3.5">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center bg-brand-100 dark:bg-brand-900/40 text-brand-600 dark:text-brand-300"><CalendarDays class="w-4 h-4" /></span>
+            <h2 class="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ t('dash.myDay') }}</h2>
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            
+
             <!-- Planner Widget -->
-            <router-link :to="{ name: 'planner' }" class="card card-hover-lift p-5 hover:shadow-md hover:border-brand-500/50 transition-all duration-200 group relative overflow-hidden bg-white dark:bg-[#1d2523] border border-slate-200/80 dark:border-white/10">
-              <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center gap-2.5">
-                  <div class="w-10 h-10 rounded-lg bg-brand-50 dark:bg-brand-950/40 border border-brand-200/50 dark:border-brand-500/30 flex items-center justify-center text-brand-700 dark:text-brand-300 transition-transform duration-200 group-hover:scale-105"><CalendarDays class="w-5 h-5" aria-hidden="true" /></div>
+            <router-link :to="{ name: 'planner' }" class="card card-hover-lift card-interactive p-5 group relative overflow-hidden">
+              <div class="absolute -top-8 -right-8 w-28 h-28 rounded-full bg-gradient-to-br from-brand-200/35 to-indigo-200/25 dark:from-brand-800/25 dark:to-indigo-900/15 blur-2xl pointer-events-none"></div>
+              <div class="flex items-center justify-between mb-4 relative">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl flex items-center justify-center text-brand-600 dark:text-brand-300 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3 shrink-0" style="background:linear-gradient(135deg,rgb(var(--brand-50)),rgb(var(--brand-100)));border:1.5px solid rgb(var(--brand-200)/0.6)">
+                    <CalendarDays class="w-5 h-5" />
+                  </div>
                   <div>
-                    <p class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-brand-500 dark:group-hover:text-brand-300 transition-colors">{{ t('dash.plan') }}</p>
+                    <p class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 dark:group-hover:text-brand-300 transition-colors">{{ t('dash.plan') }}</p>
                     <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('dash.tasks') }}</p>
                   </div>
                 </div>
-                <span v-if="planner.todayTotal > 0" class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-brand-100 text-brand-800 dark:bg-brand-950/60 dark:text-brand-300 border border-brand-200/60 dark:border-brand-500/30">
-                  {{ planner.todayDone }}/{{ planner.todayTotal }} {{ t('dash.done') }}
-                </span>
+                <span v-if="planner.todayTotal > 0" class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-brand-100/80 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300 border border-brand-200/60 dark:border-brand-700/40">{{ planner.todayDone }}/{{ planner.todayTotal }} {{ t('dash.done') }}</span>
               </div>
-
               <template v-if="planner.todayTotal > 0">
-                <div class="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-3 p-0.5">
-                  <div
-                    class="h-full rounded-full transition-all duration-700 shadow-sm"
-                    style="background: linear-gradient(90deg, rgb(var(--brand-400)), rgb(var(--brand-600)))"
-                    :style="{ width: Math.max(planner.todayPercent, 5) + '%' }"
-                  ></div>
+                <div class="h-1.5 rounded-full overflow-hidden mb-3.5" style="background:rgba(99 120 190/0.10)">
+                  <div class="h-full rounded-full transition-all duration-700" style="background:linear-gradient(90deg,rgb(var(--brand-400)),rgb(var(--brand-600)))" :style="{width:Math.max(planner.todayPercent,4)+'%'}"></div>
                 </div>
                 <ul class="space-y-1.5">
                   <li v-for="task in planner.todayTasks.slice(0,3)" :key="task.id" class="flex items-center gap-2 text-sm">
-                    <span :class="task.is_done ? 'text-green-500 scale-110' : 'text-slate-300 dark:text-slate-600'" class="transition-transform">
-                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    </span>
-                    <span :class="task.is_done ? 'text-slate-400 line-through' : 'text-slate-700 dark:text-slate-300'" class="truncate font-medium">{{ task.title }}</span>
-                    <span
-                      v-if="!task.is_done && getTaskStatus(task) === 'overdue'"
-                      class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 shrink-0 ml-auto"
-                    >
-                      {{ t('planner.status.overdue') }}
-                    </span>
-                    <span
-                      v-else-if="!task.is_done && getTaskStatus(task) === 'approaching'"
-                      class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 shrink-0 ml-auto animate-pulse"
-                    >
-                      {{ t('planner.status.approaching') }}
-                    </span>
+                    <span :class="task.is_done?'text-emerald-500':'text-slate-300 dark:text-slate-600'" class="shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span>
+                    <span :class="task.is_done?'text-slate-400 line-through':'text-slate-700 dark:text-slate-300'" class="truncate font-medium">{{ task.title }}</span>
+                    <span v-if="!task.is_done && getTaskStatus(task)==='overdue'" class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300 shrink-0 ml-auto">{{ t('planner.status.overdue') }}</span>
+                    <span v-else-if="!task.is_done && getTaskStatus(task)==='approaching'" class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 shrink-0 ml-auto animate-pulse">{{ t('planner.status.approaching') }}</span>
                     <span v-else-if="task.due_time" class="ml-auto text-xs text-slate-400 shrink-0 font-mono">{{ task.due_time.slice(0,5) }}</span>
                   </li>
                 </ul>
@@ -300,22 +265,28 @@ const timeBasedPrompts = computed(() => {
             </router-link>
 
             <!-- Finance Widget -->
-            <router-link :to="{ name: 'finance' }" class="card card-hover-lift p-5 hover:shadow-md hover:border-brand-500/50 transition-all duration-200 group relative overflow-hidden bg-white dark:bg-[#1d2523] border border-slate-200/80 dark:border-white/10">
+            <router-link :to="{ name: 'finance' }" class="card card-hover-lift card-interactive p-5 group relative overflow-hidden">
+              <div class="absolute -bottom-8 -left-8 w-28 h-28 rounded-full bg-gradient-to-br from-emerald-200/30 to-teal-200/20 dark:from-emerald-900/20 dark:to-teal-900/15 blur-2xl pointer-events-none"></div>
               <div class="flex items-center justify-between mb-4 relative z-10">
-                <div class="flex items-center gap-2.5">
-                  <div class="w-10 h-10 rounded-lg bg-brand-50 dark:bg-brand-950/40 border border-brand-200/50 dark:border-brand-500/30 flex items-center justify-center text-brand-700 dark:text-brand-300 transition-transform duration-200 group-hover:scale-105"><WalletCards class="w-5 h-5" aria-hidden="true" /></div>
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl flex items-center justify-center text-emerald-600 dark:text-emerald-400 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3 shrink-0" style="background:linear-gradient(135deg,#d1fae5,#a7f3d0);border:1.5px solid #a7f3d080">
+                    <WalletCards class="w-5 h-5" />
+                  </div>
                   <div>
-                    <p class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-brand-500 dark:group-hover:text-brand-300 transition-colors">{{ t('dash.money') }}</p>
+                    <p class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">{{ t('dash.money') }}</p>
                     <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('dash.budget') }}</p>
                   </div>
                 </div>
-                <span class="text-[11px] font-extrabold px-2.5 py-0.5 bg-brand-100 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300 border border-brand-300/40 rounded-full animate-pulse">{{ t('dash.new') }}</span>
+                <span class="text-[10px] font-extrabold px-2 py-1 rounded-full bg-emerald-100/80 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-700/40 animate-pulse">{{ t('dash.new') }}</span>
               </div>
               <div class="relative z-10 min-h-10 flex items-center">
-                <div v-if="expensesLoading" class="h-8 w-40 rounded-md bg-slate-200 dark:bg-slate-700 animate-pulse" :aria-label="t('dash.loading')"></div>
-                <p v-else class="text-3xl font-bold text-slate-900 dark:text-white tracking-tight"><span>{{ todayExpenses === null ? '—' : new Intl.NumberFormat(locale()).format(displayedExpenses) }}</span> <span class="text-base font-normal text-slate-500 dark:text-slate-400">{{ t('dash.currency') }}</span></p>
+                <div v-if="expensesLoading" class="h-8 w-36 rounded-xl skeleton-shimmer" :aria-label="t('dash.loading')"></div>
+                <p v-else class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
+                  {{ todayExpenses === null ? '�' : new Intl.NumberFormat(locale()).format(displayedExpenses) }}
+                  <span class="text-sm font-normal text-slate-500 dark:text-slate-400 ml-1">{{ t('dash.currency') }}</span>
+                </p>
               </div>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 relative z-10 group-hover:text-brand-500 dark:group-hover:text-brand-400 transition-colors">{{ t('dash.expenses') }}</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 relative z-10">{{ t('dash.expenses') }}</p>
             </router-link>
           </div>
         </section>
@@ -323,61 +294,56 @@ const timeBasedPrompts = computed(() => {
         <!-- AI Shortcuts -->
         <section v-if="!isSearching" class="mb-12 animate-fadeUp">
           <div class="flex items-center justify-between mb-4">
-            <div>
-              <h2 class="text-sm font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider flex items-center gap-2">
-                <Bot class="w-5 h-5 text-brand-700 dark:text-brand-300" aria-hidden="true" /> {{ t('dash.ai') }}
-              </h2>
-              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">{{ t('dash.chooseAi') }}</p>
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-lg flex items-center justify-center bg-violet-100 dark:bg-violet-900/40 text-violet-600 dark:text-violet-300"><Bot class="w-4 h-4" /></span>
+              <div>
+                <h2 class="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ t('dash.ai') }}</h2>
+                <p class="text-xs text-slate-400 dark:text-slate-500">{{ t('dash.chooseAi') }}</p>
+              </div>
             </div>
-            <router-link :to="{ name: 'ai-assistant' }" class="text-xs font-bold text-brand-600 dark:text-brand-400 hover:text-brand-700 dark:hover:text-brand-300 transition-colors flex items-center gap-1">
-              {{ t('dash.allAi') }} <span>→</span>
-            </router-link>
+            <router-link :to="{ name: 'ai-assistant' }" class="text-xs font-bold text-brand-600 dark:text-brand-400 hover:text-brand-700 transition-colors">{{ t('dash.allAi') }} ></router-link>
           </div>
-          
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 stagger-children">
-            <router-link
-              v-for="shortcut in aiShortcuts"
-              :key="shortcut.value"
-              :to="{ name: 'ai-assistant' }"
-              class="card card-hover-lift p-5 flex flex-col items-center gap-3 hover:shadow-md hover:border-brand-500/50 transition-all duration-200 group bg-white dark:bg-[#1d2523] border border-slate-200/80 dark:border-white/10"
-            >
-              <Sparkles class="w-6 h-6 text-brand-700 dark:text-brand-300 transition-transform duration-200 group-hover:scale-105" aria-hidden="true" />
-              <span class="font-bold text-slate-800 dark:text-slate-100 text-xs text-center truncate w-full group-hover:text-brand-500 dark:group-hover:text-brand-300 transition-colors">{{ t(`ai.purpose.${shortcut.value}`) || t(shortcut.label) || shortcut.label }}</span>
+            <router-link v-for="sc in aiShortcuts" :key="sc.value" :to="{ name: 'ai-assistant' }" class="card card-hover-lift card-interactive p-4 flex flex-col items-center gap-2.5 group">
+              <div class="w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-br from-violet-100 to-indigo-100 dark:from-violet-900/40 dark:to-indigo-900/30 text-violet-600 dark:text-violet-300 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3">
+                <Sparkles class="w-4 h-4" />
+              </div>
+              <span class="font-bold text-slate-800 dark:text-slate-100 text-xs text-center truncate w-full group-hover:text-violet-600 dark:group-hover:text-violet-300 transition-colors">{{ t(`ai.purpose.${sc.value}`) || sc.label }}</span>
             </router-link>
           </div>
         </section>
 
-        <!-- Favorites (If Any) -->
+        <!-- Favorites -->
         <section v-if="!isSearching && favoriteServices.length" class="mb-12 animate-fadeUp">
-          <h2 class="text-sm font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-            <Star class="w-4 h-4 text-amber-600 dark:text-amber-400" aria-hidden="true" /> {{ t('dash.favorites') }}
-          </h2>
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 stagger-children">
+          <div class="flex items-center gap-2 mb-4">
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400"><Star class="w-4 h-4" /></span>
+            <h2 class="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ t('dash.favorites') }}</h2>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 stagger-children">
             <ServiceCard v-for="svc in favoriteServices" :key="svc.id" v-bind="svc" />
           </div>
         </section>
 
-        <!-- Search empty state -->
-        <div v-if="isSearching && !hasResults" class="text-center py-20 animate-fadeUp">
-          <div class="text-5xl mb-3 animate-bounceSoft">🔍</div>
+        <!-- Search empty -->
+        <div v-if="isSearching && !hasResults" class="text-center py-24 animate-fadeUp">
+          <div class="text-5xl mb-4 animate-bounceSoft">??</div>
           <p class="font-bold text-slate-700 dark:text-slate-300 text-lg">{{ t('dash.none') }}</p>
-          <p class="text-sm text-slate-400 mt-1">{{ t('dash.tryOther') }}</p>
+          <p class="text-sm text-slate-400 mt-1.5">{{ t('dash.tryOther') }}</p>
         </div>
 
-        <!-- All Services by Category -->
+        <!-- All Services -->
         <div v-if="servicesStore.loading" class="text-center py-12 text-slate-400">
-          <div class="inline-block w-8 h-8 border-4 border-brand-500 border-t-transparent rounded-full animate-spin mb-3"></div>
+          <div class="inline-block w-8 h-8 border-[3px] border-brand-500/30 border-t-brand-500 rounded-full animate-spin360 mb-3"></div>
           <p class="text-sm font-medium">{{ t('dash.servicesLoading') }}</p>
         </div>
-
         <div v-else class="space-y-12">
           <section v-for="cat in filteredCategories" :key="cat.id" class="animate-fadeUp">
-            <h2 class="text-sm font-extrabold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-4 flex items-center gap-2.5 group">
-              <Layers class="w-5 h-5 text-brand-700 dark:text-brand-300" aria-hidden="true" />
-              <span class="group-hover:text-brand-500 dark:group-hover:text-brand-300 transition-colors duration-300">{{ t(`cat.${cat.slug}`) || t(cat.name) || cat.name }}</span>
-            </h2>
-            <p v-if="cat.description" class="text-sm text-slate-500 dark:text-slate-400 mb-4">{{ t(`cat.${cat.slug}.desc`) || t(cat.description) || cat.description }}</p>
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 stagger-children">
+            <div class="flex items-center gap-2.5 mb-4">
+              <span class="w-7 h-7 rounded-lg flex items-center justify-center bg-brand-100 dark:bg-brand-900/40 text-brand-600 dark:text-brand-300"><Layers class="w-4 h-4" /></span>
+              <h2 class="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ t(`cat.${cat.slug}`) || t(cat.name) || cat.name }}</h2>
+            </div>
+            <p v-if="cat.description" class="text-sm text-slate-500 dark:text-slate-400 mb-4 -mt-2 pl-9">{{ t(`cat.${cat.slug}.desc`) || t(cat.description) || cat.description }}</p>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 stagger-children">
               <ServiceCard v-for="svc in cat.services" :key="svc.id" v-bind="svc" />
             </div>
           </section>

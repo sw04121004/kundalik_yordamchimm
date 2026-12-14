@@ -1,200 +1,172 @@
-/* src/assets/animations.css — Rich UI micro-interactions and transitions */
+/* ═══════════════════════════════════════════════
+   animations.css — Micro-interactions & tactile UI
+═══════════════════════════════════════════════ */
 
-/* Button click press tactile response */
+/* Button press */
 button:active:not(:disabled),
 a.btn-primary:active,
 a.btn-secondary:active {
-  transform: scale(0.96);
+  transform: scale(0.96) !important;
 }
 
-/* Input focus ring glow */
+/* Input focus ring */
 input:focus,
 textarea:focus,
 select:focus {
   outline: none;
-  border-color: rgb(var(--brand-500) / 0.7) !important;
-  box-shadow: 0 0 0 3px rgb(var(--brand-500) / 0.18), 0 1px 2px 0 rgb(0 0 0 / 0.05) !important;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+  border-color: rgba(59 130 246 / 0.65) !important;
+  box-shadow:
+    0 0 0 3.5px rgba(59 130 246 / 0.12),
+    0 1px 3px rgba(15 23 42 / 0.06) !important;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
 }
 
-/* Card hover lift & glow */
+/* Card interactive hover — shared */
 .card-interactive {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease,
+    border-color 0.18s ease;
 }
 .card-interactive:hover {
   transform: translateY(-3px);
-  box-shadow: 0 12px 28px -4px rgb(var(--brand-500) / 0.12), 0 4px 12px -2px rgb(0 0 0 / 0.06);
-  border-color: rgb(var(--brand-500) / 0.25);
+  box-shadow:
+    0 12px 32px rgba(15 23 42 / 0.09),
+    0 4px 12px rgba(15 23 42 / 0.05),
+    0 0 0 1px rgba(59 130 246 / 0.14);
 }
 html.dark .card-interactive:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 28px -4px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(var(--brand-500) / 0.2);
-  border-color: rgb(var(--brand-500) / 0.35);
+  box-shadow:
+    0 12px 32px rgba(0 0 0 / 0.45),
+    0 0 0 1px rgba(96 165 250 / 0.18);
 }
 
-/* Modal enter/exit transition */
+/* Modal enter/exit */
 .modal-enter-active,
 .modal-leave-active {
-  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: opacity 0.25s ease, transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-  transform: scale(0.92) translateY(8px);
+.modal-enter-from, .modal-leave-to {
+  opacity: 0; transform: scale(0.90) translateY(14px);
 }
 
-/* Toast/Alert slide & fade */
-.toast-slide-enter-active,
+/* Toast / alert slide */
+.toast-slide-enter-active {
+  transition: opacity 0.3s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
 .toast-slide-leave-active {
-  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
-.toast-slide-enter-from {
-  opacity: 0;
-  transform: translateY(-12px) scale(0.97);
-}
-.toast-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-8px) scale(0.97);
-}
+.toast-slide-enter-from { opacity: 0; transform: translateY(-18px) scale(0.94); }
+.toast-slide-leave-to   { opacity: 0; transform: translateY(-10px) scale(0.96); }
 
-/* Loading skeleton shimmer */
+/* Skeleton shimmer */
 .skeleton-shimmer {
-  background: linear-gradient(90deg, rgba(226, 232, 240, 0.4) 0%, rgba(241, 245, 249, 0.9) 50%, rgba(226, 232, 240, 0.4) 100%);
-  background-size: 200% 100%;
-  animation: skeletonShimmer 1.8s infinite linear;
+  background: linear-gradient(
+    90deg,
+    rgba(99 120 190 / 0.08) 0%,
+    rgba(99 120 190 / 0.18) 50%,
+    rgba(99 120 190 / 0.08) 100%
+  );
+  background-size: 300% 100%;
+  animation: skeletonShimmer 1.8s linear infinite;
 }
 html.dark .skeleton-shimmer {
-  background: linear-gradient(90deg, rgba(30, 41, 59, 0.5) 0%, rgba(51, 65, 85, 0.7) 50%, rgba(30, 41, 59, 0.5) 100%);
-  background-size: 200% 100%;
+  background: linear-gradient(
+    90deg,
+    rgba(148 163 220 / 0.05) 0%,
+    rgba(148 163 220 / 0.13) 50%,
+    rgba(148 163 220 / 0.05) 100%
+  );
+  background-size: 300% 100%;
 }
 @keyframes skeletonShimmer {
-  0%   { background-position: -200% 0; }
-  100% { background-position:  200% 0; }
+  0%   { background-position: -300% 0; }
+  100% { background-position:  300% 0; }
 }
 
-/* Stagger animation utilities */
-.stagger-1 { animation-delay: 50ms !important; }
+/* Stagger utility classes */
+.stagger-1 { animation-delay:  50ms !important; }
 .stagger-2 { animation-delay: 100ms !important; }
 .stagger-3 { animation-delay: 150ms !important; }
 .stagger-4 { animation-delay: 200ms !important; }
 .stagger-5 { animation-delay: 250ms !important; }
 .stagger-6 { animation-delay: 300ms !important; }
 
-/* Accessible prefers-reduced-motion & user profile disable */
-@media (prefers-reduced-motion: reduce) {
-  .animate-fadeUp,
-  .animate-pulseGlow,
-  .animate-bounceSoft,
-  .animate-floatY,
-  .animate-float,
-  .animate-bounce,
-  .animate-checkPop,
-  .animate-wiggle,
-  .animate-goldBreathe,
-  .animate-shimmerSweep,
-  .animate-slideInLeft,
-  .animate-slideInRight,
-  .animate-slideInBottom,
-  .animate-scaleIn,
-  .skeleton-shimmer {
-    animation: none !important;
-  }
-  .stagger-children > *,
-  .stagger-slide > * {
-    animation: none !important;
-  }
-  .transition-all,
-  .duration-200,
-  .duration-300,
-  .duration-400,
-  .duration-500,
-  button:active,
-  .card-interactive:hover {
-    transition: none !important;
-    transform: none !important;
-  }
-}
-
-html.qulay-disable-animations .animate-fadeUp,
-html.qulay-disable-animations .animate-pulseGlow,
-html.qulay-disable-animations .animate-bounceSoft,
-html.qulay-disable-animations .animate-floatY,
-html.qulay-disable-animations .animate-float,
-html.qulay-disable-animations .animate-bounce,
-html.qulay-disable-animations .animate-checkPop,
-html.qulay-disable-animations .animate-wiggle,
-html.qulay-disable-animations .animate-goldBreathe,
-html.qulay-disable-animations .animate-shimmerSweep,
-html.qulay-disable-animations .animate-slideInLeft,
-html.qulay-disable-animations .animate-slideInRight,
-html.qulay-disable-animations .animate-slideInBottom,
-html.qulay-disable-animations .animate-scaleIn,
-html.qulay-disable-animations .skeleton-shimmer {
-  animation: none !important;
-}
-html.qulay-disable-animations .stagger-children > *,
-html.qulay-disable-animations .stagger-slide > * {
-  animation: none !important;
-}
-html.qulay-disable-animations .card-interactive:hover {
-  transform: none !important;
-}
-
-@media (max-width: 430px) {
-  .stagger-children > *,
-  .stagger-slide > * {
-    animation-delay: 0ms !important;
-  }
-}
-
-/* ── Ripple expand keyframe (used by v-ripple directive) ── */
+/* ── Ripple expand (v-ripple directive) ── */
 @keyframes rippleExpand {
   to { transform: scale(1); opacity: 0; }
 }
 
-/* ── Card tilt spotlight overlay (used by v-tilt directive) ── */
-.tilt-active {
-  position: relative;
-  will-change: transform;
-}
+/* ── Card tilt spotlight (v-tilt directive) ── */
+.tilt-active { position: relative; will-change: transform; }
 .tilt-active::after {
   content: '';
-  position: absolute;
-  inset: 0;
+  position: absolute; inset: 0;
   border-radius: inherit;
   background: radial-gradient(
     circle at var(--spotlight-x, 50%) var(--spotlight-y, 50%),
-    rgb(var(--brand-400) / 0.10) 0%,
-    transparent 70%
+    rgba(59 130 246 / 0.10) 0%, transparent 65%
   );
   pointer-events: none;
+  opacity: 0;
   transition: opacity 0.2s ease;
 }
-html.dark .tilt-active::after {
-  background: radial-gradient(
-    circle at var(--spotlight-x, 50%) var(--spotlight-y, 50%),
-    rgb(var(--brand-300) / 0.14) 0%,
-    transparent 70%
-  );
-}
+.tilt-active:hover::after { opacity: 1; }
 
-/* ── Glow halo overlay (used by v-glow directive) ── */
-.glow-active {
-  position: relative;
-}
+/* ── Glow halo (v-glow directive) ── */
+.glow-active { position: relative; }
 .glow-active::before {
   content: '';
   position: absolute;
   left: calc(var(--glow-x, 50%) - 80px);
-  top: calc(var(--glow-y, 50%) - 80px);
-  width: 160px;
-  height: 160px;
+  top:  calc(var(--glow-y, 50%) - 80px);
+  width: 160px; height: 160px;
   border-radius: 50%;
-  background: rgb(var(--brand-500) / 0.12);
+  background: rgba(59 130 246 / 0.10);
   pointer-events: none;
   filter: blur(32px);
   transition: opacity 0.3s ease;
 }
 html.dark .glow-active::before {
-  background: rgb(var(--brand-400) / 0.18);
+  background: rgba(96 165 250 / 0.14);
+}
+
+/* ── Reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fadeUp, .animate-pulseGlow, .animate-bounceSoft,
+  .animate-float, .animate-floatSlow, .animate-checkPop,
+  .animate-wiggle, .animate-shimmerSweep, .animate-stickerFloat,
+  .animate-stickerPop, .animate-glowOrb, .animate-heartbeat,
+  .animate-slideInLeft, .animate-slideInRight, .animate-slideInBottom,
+  .animate-scaleIn, .skeleton-shimmer {
+    animation: none !important;
+  }
+  .stagger-children > *, .stagger-slide > * { animation: none !important; }
+  .card-interactive:hover { transform: none !important; }
+}
+
+html.qulay-disable-animations .animate-fadeUp,
+html.qulay-disable-animations .animate-pulseGlow,
+html.qulay-disable-animations .animate-bounceSoft,
+html.qulay-disable-animations .animate-float,
+html.qulay-disable-animations .animate-floatSlow,
+html.qulay-disable-animations .animate-checkPop,
+html.qulay-disable-animations .animate-wiggle,
+html.qulay-disable-animations .animate-shimmerSweep,
+html.qulay-disable-animations .animate-stickerFloat,
+html.qulay-disable-animations .animate-stickerPop,
+html.qulay-disable-animations .animate-glowOrb,
+html.qulay-disable-animations .animate-heartbeat,
+html.qulay-disable-animations .animate-slideInLeft,
+html.qulay-disable-animations .animate-slideInRight,
+html.qulay-disable-animations .animate-slideInBottom,
+html.qulay-disable-animations .animate-scaleIn,
+html.qulay-disable-animations .skeleton-shimmer { animation: none !important; }
+html.qulay-disable-animations .stagger-children > *,
+html.qulay-disable-animations .stagger-slide > * { animation: none !important; }
+html.qulay-disable-animations .card-interactive:hover { transform: none !important; }
+
+@media (max-width: 430px) {
+  .stagger-children > *, .stagger-slide > * { animation-delay: 0ms !important; }
 }

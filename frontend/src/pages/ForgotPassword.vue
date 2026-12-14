@@ -72,9 +72,9 @@ async function confirmReset() {
         <MailCheck class="w-6 h-6 text-brand-600" aria-hidden="true" />
       </div>
       <h1 class="text-2xl font-bold text-slate-900 dark:text-white">{{ t('forgot.title') }}</h1>
-      <p class="text-sm text-slate-600 dark:text-slate-300 mt-2 mb-6">{{ step === 1 ? t('forgot.description') : t('forgot.sent') }}</p>
+      <p class="text-sm text-slate-600 dark:text-slate-300 mt-2 mb-6">{{ t('forgot.description') }}</p>
       <FormAlert v-if="error" :message="error" class="mb-4" />
-      <p v-if="notice" class="mb-4 rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-800 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-100" role="status">{{ notice }}</p>
+      <p v-if="notice && step === 2" class="mb-4 rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-800 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-100" role="status">{{ notice }}</p>
 
       <form v-if="step === 1" class="space-y-4" @submit.prevent="requestCode">
         <div>
