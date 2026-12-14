@@ -5,6 +5,7 @@ publish = "dist"
 
 [build.environment]
 NODE_VERSION = "20"
+VITE_API_BASE_URL = "https://kundalik-yordamchimm.onrender.com"
 
 [[redirects]]
 from = "/*"
