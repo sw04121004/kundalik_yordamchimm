@@ -19,8 +19,28 @@ function todayISO() {
   return local.toISOString().slice(0, 10)
 }
 
+function getReminderPrefKey(userId) {
+  return `qulay_reminders_enabled_${userId || 'guest'}`
+}
+
+function readReminderPref(userId) {
+  try {
+    return localStorage.getItem(getReminderPrefKey(userId)) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function writeReminderPref(userId, enabled) {
+  try {
+    localStorage.setItem(getReminderPrefKey(userId), String(!!enabled))
+  } catch {}
+}
+
 let reminderInterval = null
 let titleBlinkInterval = null
+let visibilityHandler = null
+let focusHandler = null
 let originalTitle = typeof document !== 'undefined' ? document.title : 'Qulay.uz'
 
 function playReminderBeep() {
@@ -68,6 +88,7 @@ export const usePlannerStore = defineStore('planner', {
     todayTasks: [], // just today's
     loading: false,
     error: '',
+    remindersEnabled: false,
     notificationsStarted: false,
     activeReminder: null, // task object for active modal/toast
     overdueSummaryCount: 0,
@@ -82,6 +103,25 @@ export const usePlannerStore = defineStore('planner', {
       const done = state.todayTasks.filter((t) => t.is_done).length
       return Math.round((done / state.todayTasks.length) * 100)
     },
+    totalCount: (state) => state.tasks.length,
+    totalDone: (state) => state.tasks.filter((t) => t.is_done).length,
+    totalPercent: (state) => {
+      if (!state.tasks.length) return 0
+      const done = state.tasks.filter((t) => t.is_done).length
+      return Math.round((done / state.tasks.length) * 100)
+    },
+    sortedTasks: (state) => {
+      return [...state.tasks].sort((a, b) => {
+        if (a.is_done !== b.is_done) return a.is_done ? 1 : -1
+        if (a.due_date && b.due_date) {
+          if (a.due_date !== b.due_date) return a.due_date.localeCompare(b.due_date)
+          return (a.due_time || '').localeCompare(b.due_time || '')
+        }
+        if (a.due_date) return -1
+        if (b.due_date) return 1
+        return 0
+      })
+    },
     overdueTasks: (state) => {
       const now = Date.now()
       return state.tasks.filter(t => getTaskStatus(t, now) === 'overdue')
@@ -93,6 +133,82 @@ export const usePlannerStore = defineStore('planner', {
   },
 
   actions: {
+    syncRemindersForUser(userId) {
+      if (!userId) {
+        this.remindersEnabled = false
+        this.stopNotifications()
+        return
+      }
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        this.notificationPermission = Notification.permission
+      }
+      const enabled = readReminderPref(userId)
+      this.remindersEnabled = enabled
+      if (enabled) {
+        this.startNotifications()
+      } else {
+        this.stopNotifications()
+      }
+    },
+
+    async enableReminders() {
+      const auth = useAuthStore()
+      const userId = auth.user?.id
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+        await this.requestNotificationPermission()
+      }
+      this.remindersEnabled = true
+      if (userId) writeReminderPref(userId, true)
+      this.startNotifications()
+      this.checkReminders()
+    },
+
+    disableReminders() {
+      const auth = useAuthStore()
+      const userId = auth.user?.id
+      this.remindersEnabled = false
+      if (userId) writeReminderPref(userId, false)
+      this.stopNotifications()
+    },
+
+    async toggleReminders() {
+      if (this.remindersEnabled) {
+        this.disableReminders()
+      } else {
+        await this.enableReminders()
+      }
+    },
+
+    triggerTestReminder(title = 'Sinov eslatmasi') {
+      const now = new Date()
+      const hh = String(now.getHours()).padStart(2, '0')
+      const mm = String(now.getMinutes()).padStart(2, '0')
+      const fakeTask = {
+        id: 'test-reminder',
+        title,
+        due_date: todayISO(),
+        due_time: `${hh}:${mm}:00`,
+        is_done: false,
+        isTest: true,
+      }
+      this.activeReminder = fakeTask
+      playReminderBeep()
+      startTitleBlink(title)
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          const notif = new Notification('Qulay.uz — Reja eslatmasi', {
+            body: title,
+            icon: '/favicon.ico',
+            tag: 'task-test-reminder',
+          })
+          notif.onclick = () => {
+            window.focus()
+            notif.close()
+          }
+        } catch {}
+      }
+    },
+
     async fetchTasks() {
       this.loading = true
       try {
@@ -122,6 +238,7 @@ export const usePlannerStore = defineStore('planner', {
         const { data } = await api.post('/planner/tasks/', payload)
         this.tasks.unshift(data)
         if (payload.due_date === todayISO()) this.todayTasks.push(data)
+        this.checkOverdueSummary()
         return { success: true }
       } catch (error) {
         const message = extractErrorMessage(error, "Vazifa qo'shib bo'lmadi.")
@@ -131,6 +248,10 @@ export const usePlannerStore = defineStore('planner', {
     },
 
     async toggleTask(task) {
+      if (task?.isTest) {
+        this.dismissReminder()
+        return
+      }
       try {
         const { data } = await api.patch(`/planner/tasks/${task.id}/`, { is_done: !task.is_done })
         const applyUpdate = (list) => {
@@ -139,12 +260,11 @@ export const usePlannerStore = defineStore('planner', {
         }
         applyUpdate(this.tasks)
         applyUpdate(this.todayTasks)
+        this.checkOverdueSummary()
 
-        // Agar vazifa bajarilgan bo'lsa, eslatmani yopish
         if (data.is_done && this.activeReminder?.id === task.id) {
           this.dismissReminder()
         }
-        // Agar qayta bajarilmagan qilinsa, qayta eslatish uchun tozalash
         if (!data.is_done) {
           const auth = useAuthStore()
           clearTaskNotified(auth.user?.id, task.id)
@@ -159,6 +279,7 @@ export const usePlannerStore = defineStore('planner', {
         await api.delete(`/planner/tasks/${id}/`)
         this.tasks = this.tasks.filter((t) => t.id !== id)
         this.todayTasks = this.todayTasks.filter((t) => t.id !== id)
+        this.checkOverdueSummary()
         if (this.activeReminder?.id === id) {
           this.dismissReminder()
         }
@@ -168,6 +289,10 @@ export const usePlannerStore = defineStore('planner', {
     },
 
     async snoozeTask(task, minutes = 10) {
+      if (task?.isTest) {
+        this.dismissReminder()
+        return
+      }
       const now = new Date(Date.now() + minutes * 60 * 1000)
       const offset = now.getTimezoneOffset()
       const local = new Date(now.getTime() - offset * 60 * 1000)
@@ -185,6 +310,7 @@ export const usePlannerStore = defineStore('planner', {
         }
         applyUpdate(this.tasks)
         applyUpdate(this.todayTasks)
+        this.checkOverdueSummary()
       } catch (e) {
         console.error('Kechiktirishda xatolik:', e)
       } finally {
@@ -210,24 +336,28 @@ export const usePlannerStore = defineStore('planner', {
         const res = await Notification.requestPermission()
         this.notificationPermission = res
         return res
-      } catch (e) {
+      } catch {
         this.notificationPermission = Notification.permission
         return Notification.permission
       }
     },
 
     checkOverdueSummary() {
+      if (!this.remindersEnabled) {
+        this.overdueSummaryCount = 0
+        return
+      }
       const now = Date.now()
       const count = this.tasks.filter(t => !t.is_done && getTaskStatus(t, now) === 'overdue').length
       this.overdueSummaryCount = count
     },
 
     checkReminders() {
+      if (!this.remindersEnabled) return
       const nowMs = Date.now()
       const auth = useAuthStore()
       const userId = auth.user?.id
 
-      // Har bir eslatma tekshiruvida proсрочка (overdue) sonini ham yangilab turish
       this.checkOverdueSummary()
 
       for (const task of this.tasks) {
@@ -235,16 +365,13 @@ export const usePlannerStore = defineStore('planner', {
         const triggerMs = getTaskTriggerTimestamp(task)
         if (!triggerMs) continue
 
-        // Agar vazifa vaqti yetgan bo'lsa (yoki o'tib ketgan, lekin 12 soat ichida)
         if (isTaskDue(task, nowMs)) {
           if (!isTaskAlreadyNotified(userId, task.id, triggerMs)) {
-            // Eslatma berish!
             markTaskNotified(userId, task.id, triggerMs)
             this.activeReminder = task
             playReminderBeep()
             startTitleBlink(task.title)
 
-            // Brauzer tizimli bildirishnomasi (ruxsat bo'lsa)
             if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
               try {
                 const notif = new Notification('Qulay.uz — Reja eslatmasi', {
@@ -258,7 +385,7 @@ export const usePlannerStore = defineStore('planner', {
                 }
               } catch {}
             }
-            break // Bitta tsiklda bitta asosiy eslatma ko'rsatiladi
+            break
           }
         }
       }
@@ -277,22 +404,32 @@ export const usePlannerStore = defineStore('planner', {
         clearInterval(reminderInterval)
         reminderInterval = null
       }
+      if (typeof window !== 'undefined') {
+        if (visibilityHandler) {
+          window.removeEventListener('visibilitychange', visibilityHandler)
+          visibilityHandler = null
+        }
+        if (focusHandler) {
+          window.removeEventListener('focus', focusHandler)
+          focusHandler = null
+        }
+      }
       this.activeReminder = null
       this.overdueSummaryCount = 0
       stopTitleBlink()
     },
 
     startNotifications() {
-      if (this.notificationsStarted) return
+      if (!this.remindersEnabled || this.notificationsStarted) return
       this.notificationsStarted = true
 
-      // Har 15 soniyada eslatmalarni tekshirish, har 60 soniyada vazifalarni yangilash
       let pollCounter = 0
       if (!reminderInterval) {
         reminderInterval = setInterval(() => {
+          if (!this.remindersEnabled) return
           this.checkReminders()
           pollCounter++
-          if (pollCounter >= 4) { // 4 * 15s = 60s
+          if (pollCounter >= 4) {
             pollCounter = 0
             const auth = useAuthStore()
             if (auth.isAuthenticated) {
@@ -302,24 +439,28 @@ export const usePlannerStore = defineStore('planner', {
         }, 15000)
       }
 
-      // Tab qayta ochilganda yoki fokus olganda zudlik bilan tekshirish
       if (typeof window !== 'undefined') {
-        window.addEventListener('visibilitychange', () => {
-          if (document.visibilityState === 'visible') {
-            const auth = useAuthStore()
-            if (auth.isAuthenticated) {
-              this.fetchTasks().then(() => this.checkReminders())
-            } else {
-              this.checkReminders()
+        if (!visibilityHandler) {
+          visibilityHandler = () => {
+            if (document.visibilityState === 'visible' && this.remindersEnabled) {
+              const auth = useAuthStore()
+              if (auth.isAuthenticated) {
+                this.fetchTasks().then(() => this.checkReminders())
+              } else {
+                this.checkReminders()
+              }
             }
           }
-        })
-        window.addEventListener('focus', () => {
-          this.checkReminders()
-        })
+          window.addEventListener('visibilitychange', visibilityHandler)
+        }
+        if (!focusHandler) {
+          focusHandler = () => {
+            if (this.remindersEnabled) this.checkReminders()
+          }
+          window.addEventListener('focus', focusHandler)
+        }
       }
 
-      // Boshlanishida bir marta tekshirish
       this.checkReminders()
     },
   },

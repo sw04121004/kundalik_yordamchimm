@@ -36,9 +36,11 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-[#f6f7f9] dark:bg-[#111318] px-4 pt-16 pb-12 sm:py-12">
-    <div class="absolute top-4 right-4"><LanguageSwitcher /></div>
-    <div class="w-full max-w-sm animate-fadeUp">
+  <div class="relative min-h-screen flex items-center justify-center bg-[#f6f7f9] dark:bg-[#111318] px-4 pt-16 pb-12 sm:py-12 overflow-hidden">
+    <div class="glow-orb w-72 h-72 -top-16 -left-16 bg-brand-400/15 dark:bg-brand-500/12" aria-hidden="true"></div>
+    <div class="glow-orb w-72 h-72 -bottom-16 -right-16 bg-indigo-400/15 dark:bg-indigo-500/12" style="animation-delay: 2s" aria-hidden="true"></div>
+    <div class="absolute top-4 right-4 z-10"><LanguageSwitcher /></div>
+    <div class="relative z-10 w-full max-w-sm animate-fadeUp">
       <div class="text-center mb-8">
         <router-link :to="{ name: 'landing' }" class="inline-flex items-center gap-2.5 mb-5 group focus:outline-none rounded-xl">
           <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white font-extrabold shadow-sm group-hover:scale-105 transition-transform"

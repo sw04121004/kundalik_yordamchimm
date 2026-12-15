@@ -3,8 +3,8 @@ import { ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { Bot } from 'lucide-vue-next'
 import AppHeader from '../components/AppHeader.vue'
+import AnimatedSticker from '../components/AnimatedSticker.vue'
 import { useAiStore, PURPOSES, purposeMeta } from '../store/ai'
 import { useI18n, language } from '../i18n'
 
@@ -87,14 +87,15 @@ function updateVoiceDraft() {
 
 onMounted(async () => {
   await aiStore.fetchConversations()
-  if (route.query.q && route.query.p) {
-    const p = route.query.p
-    const q = route.query.q
+  if (route.query.p) {
+    const p = String(route.query.p)
+    const q = typeof route.query.q === 'string' ? route.query.q : ''
     const result = await aiStore.startConversation(p)
     if (result.success) {
-      draft.value = q
-      // give it a tiny delay to ensure everything is mounted
-      setTimeout(() => send(), 100)
+      if (q) {
+        draft.value = q
+        setTimeout(() => send(), 100)
+      }
       router.replace({ query: {} })
     }
   }
@@ -335,19 +336,23 @@ function autoResize(el) {
         <div v-if="!aiStore.current" class="flex-1 flex items-center justify-center p-6 overflow-y-auto">
           <div class="max-w-2xl w-full animate-fadeUp">
             <div class="text-center mb-8">
-              <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-100 to-emerald-50 dark:from-brand-900/60 dark:to-emerald-950/50 border border-brand-200/70 dark:border-brand-700/50 text-brand-700 dark:text-brand-300 flex items-center justify-center mx-auto mb-4 animate-float"><Bot class="w-8 h-8" aria-hidden="true" /></div>
+              <div class="flex justify-center mb-4">
+                <AnimatedSticker name="general" size="xl" />
+              </div>
               <h1 class="text-2xl font-bold text-slate-900 dark:text-white mb-2">{{ t('nav.ai') }}</h1>
               <p class="text-slate-500 dark:text-slate-400">{{ t('ai.need') }}</p>
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 stagger-children">
               <button
                 v-for="p in PURPOSES"
                 :key="p.value"
-                class="card p-4 flex flex-col items-center gap-2.5 hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 focus:outline-none"
+                v-tilt
+                v-ripple
+                class="card card-hover-lift card-interactive group p-4 flex flex-col items-center gap-2.5 focus:outline-none"
                 @click="pickPurpose(p.value)"
               >
-                <span class="text-3xl">{{ p.icon }}</span>
-                <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 text-center leading-tight">{{ t(`ai.purpose.${p.value}`) || p.label }}</span>
+                <AnimatedSticker :name="p.value" size="sm" />
+                <span class="text-xs font-semibold text-slate-700 dark:text-slate-200 text-center leading-tight group-hover:text-brand-600 dark:group-hover:text-brand-300 transition-colors">{{ t(`ai.purpose.${p.value}`) || p.label }}</span>
               </button>
             </div>
           </div>
@@ -357,7 +362,7 @@ function autoResize(el) {
         <template v-else>
           <!-- Chat header -->
           <div class="flex items-center gap-3 px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-white/5">
-            <div class="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xl shrink-0">{{ purposeMeta(aiStore.current.purpose).icon }}</div>
+            <AnimatedSticker :name="aiStore.current.purpose" size="sm" />
             <div class="min-w-0">
               <p class="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">{{ displayConversationTitle(aiStore.current.title) }}</p>
               <p class="text-xs text-slate-500 dark:text-slate-400">{{ t(`ai.purpose.${aiStore.current.purpose}`) || purposeMeta(aiStore.current.purpose).label }}</p>

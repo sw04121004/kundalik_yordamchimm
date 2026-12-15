@@ -2,9 +2,13 @@
 Django settings for Qulay project.
 """
 import os
-# import dj_database_url
 from pathlib import Path
 from datetime import timedelta
+
+try:
+    import dj_database_url
+except ImportError:
+    dj_database_url = None
 BASE_DIR = Path(__file__).resolve().parent.parent
 env_file = BASE_DIR / ".env"
 if env_file.exists():
@@ -15,7 +19,7 @@ if env_file.exists():
                 k, v = line.split("=", 1)
                 os.environ.setdefault(k.strip(), v.strip())
 
-DEBUG = True
+DEBUG = os.environ.get("DEBUG", "False") == "True"
 SECRET_KEY = os.environ.get("SECRET_KEY") or (
     "insecure-dev-key-change-me" if DEBUG else ""
 )
@@ -97,12 +101,22 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 if not DEBUG and not DATABASE_URL:
     raise RuntimeError("Set DATABASE_URL to the production database before deploying with DEBUG=False.")
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+if DATABASE_URL:
+    if dj_database_url is None:
+        raise RuntimeError("dj_database_url is required when DATABASE_URL is set.")
+    DATABASES = {
+        "default": dj_database_url.config(
+            default=DATABASE_URL,
+            conn_max_age=600,
+        )
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
 if DATABASES["default"]["ENGINE"].endswith("postgresql"):
     DATABASES["default"].setdefault("OPTIONS", {})["connect_timeout"] = 10
 
@@ -125,7 +139,12 @@ EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip()
 EMAIL_PROVIDER = os.environ.get("EMAIL_PROVIDER", "brevo").lower().strip()
 BREVO_API_KEY = os.environ.get("BREVO_API_KEY", "").strip()
-EMAIL_FROM = os.environ.get("EMAIL_FROM", os.environ.get("DEFAULT_FROM_EMAIL", "noreply@qulay.uz")).strip()
+EMAIL_FROM = (
+    os.environ.get("EMAIL_FROM", "").strip()
+    or DEFAULT_FROM_EMAIL
+    or EMAIL_HOST_USER
+    or "noreply@qulay.uz"
+)
 EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "Qulay.uz").strip()
 TIME_ZONE = "Asia/Tashkent"
 USE_I18N = True

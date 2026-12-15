@@ -2,16 +2,19 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow,
-  CloudSun, Droplets, MapPin, Moon, RefreshCw, Search, Sun, Wind,
+  CloudSun, Droplets, LocateFixed, MapPin, Moon, RefreshCw, Search, Sun, Wind,
 } from 'lucide-vue-next'
 import AppHeader from '../components/AppHeader.vue'
+import AnimatedSticker from '../components/AnimatedSticker.vue'
 import { useI18n } from '../i18n'
 
 // Ob-havo uchun to'g'ridan-to'g'ri open-meteo.com API — backend proxy kerak emas
 async function geoSearch(query, countryCode = '', lang = 'uz') {
   const geoLang = lang === 'ru' ? 'ru' : 'en'
   const params = new URLSearchParams({ name: query.trim(), count: '8', language: geoLang, format: 'json' })
-  if (countryCode) params.append('countryCode', countryCode.toUpperCase())
+  if (countryCode && countryCode.trim().length === 2) {
+    params.append('countryCode', countryCode.trim().toUpperCase())
+  }
   const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`)
   if (!r.ok) throw new Error('geo')
   const data = await r.json()
@@ -30,6 +33,24 @@ async function geoById(id, lang = 'uz') {
   return { id: x.id, name: x.name, admin1: x.admin1 || '', country: x.country || '', country_code: x.country_code || '', lat: x.latitude, lon: x.longitude }
 }
 
+async function reverseGeoName(lat, lon, lang = 'uz') {
+  try {
+    const acceptLang = lang === 'ru' ? 'ru' : lang === 'en' ? 'en' : 'uz,en'
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=${acceptLang}`)
+    if (!r.ok) return null
+    const data = await r.json()
+    const addr = data?.address || {}
+    return {
+      name: addr.city || addr.town || addr.village || addr.county || data?.name || '',
+      admin1: addr.state || addr.region || '',
+      country: addr.country || '',
+      country_code: (addr.country_code || '').toUpperCase(),
+    }
+  } catch {
+    return null
+  }
+}
+
 async function fetchForecast(lat, lon) {
   const params = new URLSearchParams({
     latitude: lat, longitude: lon, timezone: 'auto', forecast_days: '14',
@@ -45,7 +66,6 @@ async function fetchForecast(lat, lon) {
 const { t, language, locale: currentLocale } = useI18n()
 const locationKey = 'qulay_weather_location'
 
-// Ob-havo API uz, ru va en tillarini qo'llab-quvvatlaydi
 const weatherApiLanguage = computed(() => ['uz', 'ru', 'en'].includes(language.value) ? language.value : 'uz')
 const numberFormat = computed(() => new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 1 }))
 
@@ -84,6 +104,7 @@ const country = ref('')
 const suggestions = ref([])
 const searched = ref(false)
 const searchLoading = ref(false)
+const locating = ref(false)
 const loading = ref(false)
 const forecast = ref(null)
 const error = ref('')
@@ -127,6 +148,14 @@ function weatherIcon(code, isDay = true) {
   return Cloud
 }
 
+function isHourDay(hourIso, dailyList) {
+  if (!hourIso || !dailyList?.length) return true
+  const dayDate = hourIso.slice(0, 10)
+  const dayInfo = dailyList.find(d => d.date === dayDate) || dailyList[0]
+  if (!dayInfo?.sunrise || !dayInfo?.sunset) return true
+  return hourIso >= dayInfo.sunrise && hourIso <= dayInfo.sunset
+}
+
 const MONTH_NAMES = {
   uz: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'],
   ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
@@ -147,50 +176,29 @@ function formatDay(value) {
   const mName = MONTH_NAMES[lang][d.getMonth()]
   const wName = WEEKDAY_NAMES[lang][d.getDay()]
 
-  if (lang === 'uz') {
-    return `${dayNum}-${mName}, ${wName}`
-  }
-  if (lang === 'ru') {
-    return `${dayNum} ${mName}, ${wName}`
-  }
+  if (lang === 'uz') return `${dayNum}-${mName}, ${wName}`
+  if (lang === 'ru') return `${dayNum} ${mName}, ${wName}`
   return `${wName}, ${mName} ${dayNum}`
 }
 
 const displayUnits = computed(() => {
   const lang = language.value
-  if (lang === 'ru') {
-    return {
-      wind_speed: 'км/ч',
-      precipitation: 'мм',
-      pressure: 'гПа',
-    }
-  }
-  if (lang === 'en') {
-    return {
-      wind_speed: 'km/h',
-      precipitation: 'mm',
-      pressure: 'hPa',
-    }
-  }
-  return {
-    wind_speed: 'km/soat',
-    precipitation: 'mm',
-    pressure: 'gPa',
-  }
+  if (lang === 'ru') return { wind_speed: 'км/ч', precipitation: 'мм', pressure: 'гПа' }
+  if (lang === 'en') return { wind_speed: 'km/h', precipitation: 'mm', pressure: 'hPa' }
+  return { wind_speed: 'km/soat', precipitation: 'mm', pressure: 'gPa' }
 })
 
 function getTodayRainProbability(forecastData) {
   if (!forecastData) return 0
+  const todayDate = forecastData.daily?.[0]?.date || (forecastData.current?.time || '').slice(0, 10)
   const dailyProb = forecastData.daily?.[0]?.precipitation_probability
-  if (!forecastData.hourly?.length) return dailyProb ?? 0
-  const nowHour = new Date().getHours()
-  const remainingHours = forecastData.hourly.filter(h => {
-    const hourNum = parseInt(h.time?.slice(11, 13), 10)
-    return !isNaN(hourNum) && hourNum >= nowHour
-  })
-  if (remainingHours.length > 0) {
-    const maxRemaining = Math.max(...remainingHours.map(h => h.precipitation_probability ?? 0))
-    return maxRemaining
+  if (!forecastData.hourly?.length || !todayDate) return dailyProb ?? 0
+  const curHourStr = (forecastData.current?.time || '').slice(0, 13)
+  const todayHours = forecastData.hourly.filter(h =>
+    h.time?.startsWith(todayDate) && (!curHourStr || h.time.slice(0, 13) >= curHourStr)
+  )
+  if (todayHours.length > 0) {
+    return Math.max(...todayHours.map(h => h.precipitation_probability ?? 0))
   }
   return dailyProb ?? 0
 }
@@ -199,17 +207,24 @@ function formatNumber(value) {
   return numberFormat.value.format(Number(value))
 }
 
+function handleSearchFocus() {
+  if (cityQuery.value.trim() && cityQuery.value.trim() !== locationLabel.value) {
+    searchCity()
+  }
+}
+
 function searchCity() {
   const requestId = ++searchRequestId
   clearTimeout(searchTimer)
   suggestions.value = []
   searched.value = false
   searchLoading.value = false
-  if (cityQuery.value.trim().length < 2) return
+  const clean = cityQuery.value.trim()
+  if (clean.length < 2 || clean === locationLabel.value) return
   searchTimer = setTimeout(async () => {
     searchLoading.value = true
     try {
-      const results = await geoSearch(cityQuery.value.trim(), country.value, weatherApiLanguage.value)
+      const results = await geoSearch(clean, country.value, weatherApiLanguage.value)
       if (requestId === searchRequestId) {
         suggestions.value = results
         searched.value = true
@@ -224,17 +239,71 @@ function searchCity() {
   }, 300)
 }
 
+async function selectFirstSuggestion() {
+  if (suggestions.value.length) {
+    selectLocation(suggestions.value[0])
+    return
+  }
+  const clean = cityQuery.value.trim()
+  if (clean.length < 2) return
+  clearTimeout(searchTimer)
+  searchLoading.value = true
+  try {
+    const results = await geoSearch(clean, country.value, weatherApiLanguage.value)
+    suggestions.value = results
+    searched.value = true
+    if (results.length) {
+      selectLocation(results[0])
+    }
+  } catch {
+    error.value = t('weather.error')
+  } finally {
+    searchLoading.value = false
+  }
+}
+
 function selectLocation(item) {
   searchRequestId += 1
   clearTimeout(searchTimer)
   searchLoading.value = false
   location.value = item
-  country.value = item.country_code || ''
   cityQuery.value = [item.name, item.admin1, item.country].filter(Boolean).join(', ')
   suggestions.value = []
   searched.value = false
   localStorage.setItem(locationKey, JSON.stringify(item))
   loadForecast()
+}
+
+function useMyLocation() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    error.value = t('weather.locationDenied')
+    return
+  }
+  locating.value = true
+  error.value = ''
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const lat = Number(pos.coords.latitude.toFixed(4))
+      const lon = Number(pos.coords.longitude.toFixed(4))
+      const rev = await reverseGeoName(lat, lon, language.value)
+      const item = {
+        id: null,
+        name: rev?.name || t('weather.myLocation'),
+        admin1: rev?.admin1 || '',
+        country: rev?.country || '',
+        country_code: rev?.country_code || '',
+        lat,
+        lon,
+      }
+      locating.value = false
+      selectLocation(item)
+    },
+    () => {
+      locating.value = false
+      error.value = t('weather.locationDenied')
+    },
+    { enableHighAccuracy: false, timeout: 10000 }
+  )
 }
 
 async function loadForecast(retryOnce = true) {
@@ -247,11 +316,12 @@ async function loadForecast(retryOnce = true) {
     const hourlyRaw = raw.hourly || {}
     const dailyRaw = raw.daily || {}
     const times = hourlyRaw.time || []
-    const curTime = cur.time || ''
-    const startAt = Math.max(0, times.findIndex(h => h >= curTime))
+    const curHourPrefix = (cur.time || '').slice(0, 13)
+    const idx = curHourPrefix ? times.findIndex(h => h.slice(0, 13) >= curHourPrefix) : 0
+    const startAt = idx >= 0 ? idx : 0
     forecast.value = {
       current: {
-        time: curTime,
+        time: cur.time || '',
         temperature: cur.temperature_2m,
         apparent_temperature: cur.apparent_temperature,
         humidity: cur.relative_humidity_2m,
@@ -285,7 +355,7 @@ async function loadForecast(retryOnce = true) {
     if (retryOnce) {
       loading.value = false
       error.value = t('weather.retrying')
-      await new Promise(res => setTimeout(res, 3000))
+      await new Promise(res => setTimeout(res, 2500))
       return loadForecast(false)
     }
     error.value = t('weather.errorUnavailable')
@@ -296,11 +366,17 @@ async function loadForecast(retryOnce = true) {
 
 async function updateLocationLanguage() {
   if (!location.value) return
+  if (location.value.id === DEFAULT_LOCATION.id && language.value === 'uz') {
+    location.value = { ...DEFAULT_LOCATION }
+    cityQuery.value = [location.value.name, location.value.admin1, location.value.country].filter(Boolean).join(', ')
+    localStorage.setItem(locationKey, JSON.stringify(location.value))
+    return
+  }
   try {
     const id = location.value.id
     const updated = id
       ? await geoById(id, weatherApiLanguage.value)
-      : (await geoSearch(location.value.name, location.value.country_code || '', weatherApiLanguage.value))[0]
+      : (location.value.name ? (await geoSearch(location.value.name, location.value.country_code || '', weatherApiLanguage.value))[0] : null)
     if (updated) {
       location.value = { ...location.value, ...updated }
       cityQuery.value = [location.value.name, location.value.admin1, location.value.country].filter(Boolean).join(', ')
@@ -314,21 +390,19 @@ function initLocation() {
   try { saved = JSON.parse(localStorage.getItem(locationKey) || 'null') } catch { saved = null }
   const valid = saved && Number.isFinite(Number(saved.lat)) && Number.isFinite(Number(saved.lon))
   location.value = valid ? saved : DEFAULT_LOCATION
-  country.value = location.value.country_code || ''
+  country.value = ''
   cityQuery.value = [location.value.name, location.value.admin1, location.value.country].filter(Boolean).join(', ')
   if (!valid) localStorage.setItem(locationKey, JSON.stringify(DEFAULT_LOCATION))
   loadForecast()
   updateLocationLanguage()
 }
 
-watch(() => null, () => { initLocation() })
-
 watch(language, async () => {
   await updateLocationLanguage()
   loadForecast()
 })
 
-onMounted(async () => {
+onMounted(() => {
   initLocation()
   refreshTimer = window.setInterval(loadForecast, 10 * 60 * 1000)
 })
@@ -340,23 +414,28 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-50 dark:bg-[#111318]">
+  <div class="relative min-h-screen bg-slate-50 dark:bg-[#111318] overflow-x-hidden">
+    <div class="glow-orb w-80 h-80 -top-16 -right-16 bg-sky-400/15 dark:bg-sky-500/10" aria-hidden="true"></div>
     <AppHeader />
-    <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+    <main class="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 animate-fadeUp">
       <header class="mb-8 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-5">
         <div>
-          <div class="flex items-center gap-3 mb-2">
-            <span class="w-11 h-11 rounded-full flex items-center justify-center bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300">
-              <Sun class="w-6 h-6" aria-hidden="true" />
-            </span>
+          <div class="flex items-center gap-3.5 mb-2">
+            <AnimatedSticker name="weather" size="md" />
             <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white">{{ t('weather.title') }}</h1>
           </div>
           <p class="text-sm text-slate-600 dark:text-slate-300">{{ t('weather.subtitle') }}</p>
         </div>
-        <button type="button" class="btn-secondary self-start sm:self-auto" :disabled="loading" @click="loadForecast">
-          <RefreshCw class="w-4 h-4" :class="loading ? 'animate-spin' : ''" aria-hidden="true" />
-          {{ t('weather.refresh') }}
-        </button>
+        <div class="flex items-center gap-2 self-start sm:self-auto">
+          <button v-ripple type="button" class="btn-secondary" :disabled="locating" @click="useMyLocation">
+            <LocateFixed class="w-4 h-4" :class="locating ? 'animate-spin' : ''" aria-hidden="true" />
+            {{ locating ? t('weather.locating') : t('weather.myLocation') }}
+          </button>
+          <button v-ripple type="button" class="btn-secondary" :disabled="loading" @click="loadForecast()">
+            <RefreshCw class="w-4 h-4" :class="loading ? 'animate-spin' : ''" aria-hidden="true" />
+            {{ t('weather.refresh') }}
+          </button>
+        </div>
       </header>
 
       <section class="card p-4 sm:p-5 mb-6" :aria-label="t('weather.city')">
@@ -365,7 +444,17 @@ onUnmounted(() => {
             <label for="weather-city" class="label">{{ t('weather.city') }}</label>
             <div class="relative">
               <Search class="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" aria-hidden="true" />
-              <input id="weather-city" v-model="cityQuery" class="input pl-10" type="search" autocomplete="off" :placeholder="t('weather.searchPlaceholder')" @input="searchCity" @focus="searchCity" />
+              <input
+                id="weather-city"
+                v-model="cityQuery"
+                class="input !pl-10"
+                type="search"
+                autocomplete="off"
+                :placeholder="t('weather.searchPlaceholder')"
+                @input="searchCity"
+                @focus="handleSearchFocus"
+                @keydown.enter.prevent="selectFirstSuggestion"
+              />
             </div>
             <ul v-if="suggestions.length || (searched && !searchLoading)" class="absolute z-30 top-full left-0 right-0 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg dark:border-white/10 dark:bg-[#222b28]" role="listbox">
               <li v-for="item in suggestions" :key="`${item.country_code}:${item.lat}:${item.lon}`" role="option" aria-selected="false">
@@ -378,7 +467,7 @@ onUnmounted(() => {
           </div>
           <div>
             <label for="weather-country" class="label">{{ t('weather.country') }}</label>
-            <input id="weather-country" v-model="country" class="input" list="weather-country-options" maxlength="2" autocapitalize="characters" placeholder="UZ" @input="searchCity" />
+            <input id="weather-country" v-model="country" class="input" list="weather-country-options" maxlength="2" autocapitalize="characters" :placeholder="t('weather.allCountries')" @input="searchCity" />
             <datalist id="weather-country-options">
               <option v-for="option in countryOptions" :key="option[0]" :value="option[0]" :label="option[1]" />
             </datalist>
@@ -399,14 +488,14 @@ onUnmounted(() => {
       </section>
 
       <template v-if="forecast">
-        <section class="card p-5 sm:p-8 mb-6 overflow-hidden relative">
+        <section class="card card-hover-lift p-5 sm:p-8 mb-6 overflow-hidden relative animate-fadeUp">
           <div class="absolute -top-24 -right-20 w-64 h-64 rounded-full bg-gradient-to-br from-brand-100/70 to-amber-100/40 dark:from-brand-900/30 dark:to-amber-900/10 blur-3xl pointer-events-none"></div>
           <div class="relative flex flex-col sm:flex-row sm:items-center justify-between gap-6">
             <div>
               <p class="text-sm font-semibold text-slate-600 dark:text-slate-300">{{ t('weather.current') }}</p>
               <h2 class="mt-1 text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2"><MapPin class="w-4 h-4 text-brand-600" aria-hidden="true" />{{ locationLabel }}</h2>
               <div class="mt-5 flex items-center gap-4">
-                <component :is="weatherIcon(forecast.current.weather_code, forecast.current.is_day)" class="w-14 h-14 text-brand-600 dark:text-brand-300" :stroke-width="1.5" aria-hidden="true" />
+                <component :is="weatherIcon(forecast.current.weather_code, forecast.current.is_day)" class="w-16 h-16 text-brand-600 dark:text-brand-300 animate-float" :stroke-width="1.5" aria-hidden="true" />
                 <div>
                   <p class="text-5xl font-bold tracking-tight text-slate-900 dark:text-white">{{ formatNumber(Math.round(forecast.current.temperature)) }}°</p>
                   <p class="text-sm text-slate-600 dark:text-slate-300">{{ weatherDescription(forecast.current.weather_code) }}</p>
@@ -424,22 +513,22 @@ onUnmounted(() => {
           </div>
         </section>
 
-        <section class="card p-5 sm:p-6 mb-6">
+        <section class="card p-5 sm:p-6 mb-6 animate-fadeUp stagger-1">
           <h2 class="text-lg font-bold text-slate-900 dark:text-white mb-4">{{ t('weather.hourly') }}</h2>
           <div class="flex gap-3 overflow-x-auto pb-2">
-            <div v-for="hour in forecast.hourly" :key="hour.time" class="min-w-[76px] rounded-xl bg-brand-50/60 dark:bg-brand-900/20 px-3 py-3 text-center">
+            <div v-for="hour in forecast.hourly" :key="hour.time" class="min-w-[76px] rounded-xl bg-brand-50/60 dark:bg-brand-900/20 px-3 py-3 text-center transition-transform duration-200 hover:-translate-y-1">
               <p class="text-xs text-slate-600 dark:text-slate-300">{{ hour.time.slice(11, 16) }}</p>
-              <component :is="weatherIcon(hour.weather_code)" class="w-5 h-5 mx-auto my-2 text-brand-700 dark:text-brand-300" aria-hidden="true" />
+              <component :is="weatherIcon(hour.weather_code, isHourDay(hour.time, forecast.daily))" class="w-5 h-5 mx-auto my-2 text-brand-700 dark:text-brand-300" aria-hidden="true" />
               <p class="font-semibold text-slate-800 dark:text-slate-100">{{ formatNumber(Math.round(hour.temperature)) }}°</p>
               <p class="mt-1 text-[11px] text-sky-700 dark:text-sky-300">{{ hour.precipitation_probability ?? 0 }}%</p>
             </div>
           </div>
         </section>
 
-        <section class="card p-5 sm:p-6">
+        <section class="card p-5 sm:p-6 animate-fadeUp stagger-2">
           <h2 class="text-lg font-bold text-slate-900 dark:text-white mb-3">{{ t('weather.daily') }}</h2>
           <div class="divide-y divide-slate-100 dark:divide-white/10">
-            <div v-for="(day, index) in forecast.daily" :key="day.date" class="grid grid-cols-[minmax(80px,1fr)_36px_minmax(90px,1fr)_48px] sm:grid-cols-[minmax(130px,1fr)_40px_minmax(120px,1fr)_90px_auto] items-center gap-3 py-3">
+            <div v-for="(day, index) in forecast.daily" :key="day.date" class="grid grid-cols-[minmax(80px,1fr)_36px_minmax(90px,1fr)_48px] sm:grid-cols-[minmax(130px,1fr)_40px_minmax(120px,1fr)_90px_auto] items-center gap-3 py-3 transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02] px-2 -mx-2 rounded-lg">
               <p class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ index === 0 ? t('weather.today') : formatDay(day.date) }}</p>
               <component :is="weatherIcon(day.weather_code)" class="w-5 h-5 text-brand-700 dark:text-brand-300" aria-hidden="true" />
               <div class="flex items-center gap-2 text-sm"><span class="font-semibold text-slate-900 dark:text-white">{{ formatNumber(Math.round(day.temperature_max)) }}°</span><span class="text-slate-500 dark:text-slate-400">{{ formatNumber(Math.round(day.temperature_min)) }}°</span></div>

@@ -1,9 +1,10 @@
 <script setup>
-import { reactive, ref } from 'vue'
+import { onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Eye, EyeOff, ArrowLeft, MailCheck } from 'lucide-vue-next'
 import LanguageSwitcher from '../components/LanguageSwitcher.vue'
 import FormAlert from '../components/FormAlert.vue'
+import AnimatedSticker from '../components/AnimatedSticker.vue'
 import api from '../api/axios'
 import { extractErrorMessage } from '../api/errors'
 import { useI18n } from '../i18n'
@@ -18,6 +19,23 @@ const error = ref('')
 const notice = ref('')
 const showPassword = ref(false)
 const showPassword2 = ref(false)
+const resendCooldown = ref(0)
+let cooldownTimer = null
+
+function startCooldown() {
+  clearInterval(cooldownTimer)
+  resendCooldown.value = 30
+  cooldownTimer = setInterval(() => {
+    if (resendCooldown.value <= 1) {
+      resendCooldown.value = 0
+      clearInterval(cooldownTimer)
+    } else {
+      resendCooldown.value--
+    }
+  }, 1000)
+}
+
+onUnmounted(() => clearInterval(cooldownTimer))
 
 async function requestCode() {
   error.value = ''
@@ -26,11 +44,17 @@ async function requestCode() {
     const { data } = await api.post('/auth/password-reset/request/', { email: form.email.trim() })
     notice.value = data.detail || t('forgot.sent')
     step.value = 2
+    startCooldown()
   } catch (e) {
     error.value = extractErrorMessage(e, t('forgot.sendError'))
   } finally {
     busy.value = false
   }
+}
+
+async function resendCode() {
+  if (busy.value || resendCooldown.value > 0) return
+  await requestCode()
 }
 
 async function confirmReset() {
@@ -61,33 +85,42 @@ async function confirmReset() {
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center bg-[#f6f7f9] dark:bg-[#111318] px-4 pt-16 pb-12 sm:py-12">
-    <div class="absolute top-4 right-4"><LanguageSwitcher /></div>
-    <main class="w-full max-w-md card p-6 sm:p-8 animate-fadeUp">
+  <div class="relative min-h-screen flex items-center justify-center bg-[#f6f7f9] dark:bg-[#111318] px-4 pt-16 pb-12 sm:py-12 overflow-hidden">
+    <div class="glow-orb w-72 h-72 -top-16 -left-16 bg-brand-400/15 dark:bg-brand-500/12" aria-hidden="true"></div>
+    <div class="glow-orb w-72 h-72 -bottom-16 -right-16 bg-violet-400/15 dark:bg-violet-500/12" style="animation-delay: 2s" aria-hidden="true"></div>
+    <div class="absolute top-4 right-4 z-10"><LanguageSwitcher /></div>
+
+    <main class="relative z-10 w-full max-w-md card p-6 sm:p-8 animate-fadeUp">
       <div class="flex items-center justify-between mb-6">
-        <router-link :to="{ name: 'login' }" class="inline-flex items-center gap-2 text-sm text-brand-700 dark:text-brand-300">
+        <router-link :to="{ name: 'login' }" class="inline-flex items-center gap-2 text-sm text-brand-700 dark:text-brand-300 hover:underline">
           <ArrowLeft class="w-4 h-4" />
           {{ t('forgot.back') }}
         </router-link>
-        <MailCheck class="w-6 h-6 text-brand-600" aria-hidden="true" />
+        <AnimatedSticker name="parol-generatori" size="sm" />
       </div>
       <h1 class="text-2xl font-bold text-slate-900 dark:text-white">{{ t('forgot.title') }}</h1>
       <p class="text-sm text-slate-600 dark:text-slate-300 mt-2 mb-6">{{ t('forgot.description') }}</p>
       <FormAlert v-if="error" :message="error" class="mb-4" />
-      <p v-if="notice && step === 2" class="mb-4 rounded-xl border border-brand-200 bg-brand-50 p-3 text-sm text-brand-800 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-100" role="status">{{ notice }}</p>
+      <div v-if="notice && step === 2" class="mb-4 rounded-xl border border-brand-200 bg-brand-50 p-3.5 text-sm text-brand-800 dark:border-brand-800 dark:bg-brand-900/30 dark:text-brand-100 space-y-1 animate-fadeIn" role="status">
+        <p class="font-medium flex items-center gap-2">
+          <MailCheck class="w-4 h-4 shrink-0 text-brand-600 dark:text-brand-300" />
+          <span>{{ notice }}</span>
+        </p>
+        <p class="text-xs opacity-80">{{ t('forgot.spamHint') }}</p>
+      </div>
 
       <form v-if="step === 1" class="space-y-4" @submit.prevent="requestCode">
         <div>
           <label class="label" for="reset-email">{{ t('forgot.email') }}</label>
           <input id="reset-email" v-model="form.email" type="email" class="input" autocomplete="email" required />
         </div>
-        <button class="btn-primary w-full !mt-6" type="submit" :disabled="busy">{{ busy ? '...' : t('forgot.send') }}</button>
+        <button v-ripple class="btn-primary w-full !mt-6" type="submit" :disabled="busy">{{ busy ? '...' : t('forgot.send') }}</button>
       </form>
 
       <form v-else class="space-y-4" @submit.prevent="confirmReset">
         <div>
           <label class="label" for="reset-code">{{ t('forgot.code') }}</label>
-          <input id="reset-code" v-model="form.code" class="input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required @input="error = ''" />
+          <input id="reset-code" v-model="form.code" class="input font-mono tracking-widest text-center text-lg" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required @input="error = ''" />
         </div>
         <div>
           <label class="label" for="reset-password">{{ t('forgot.newPassword') }}</label>
@@ -109,11 +142,21 @@ async function confirmReset() {
             </button>
           </div>
         </div>
-        <button class="btn-primary w-full !mt-6" type="submit" :disabled="busy">{{ busy ? '...' : t('forgot.save') }}</button>
+        <button v-ripple class="btn-primary w-full !mt-6" type="submit" :disabled="busy">{{ busy ? '...' : t('forgot.save') }}</button>
       </form>
 
-      <div v-if="step === 2" class="mt-6 text-center">
-        <button class="text-sm text-brand-700 underline dark:text-brand-300 font-medium hover:text-brand-800" type="button" :disabled="busy" @click="step = 1; notice = ''; error = ''">{{ t('forgot.send') }}</button>
+      <div v-if="step === 2" class="mt-6 flex items-center justify-between text-xs sm:text-sm">
+        <button class="text-slate-500 dark:text-slate-400 hover:underline" type="button" :disabled="busy" @click="step = 1; notice = ''; error = ''">
+          ← {{ form.email }}
+        </button>
+        <button
+          class="text-brand-700 underline dark:text-brand-300 font-semibold hover:text-brand-800 disabled:opacity-50 disabled:no-underline"
+          type="button"
+          :disabled="busy || resendCooldown > 0"
+          @click="resendCode"
+        >
+          {{ resendCooldown > 0 ? `${t('forgot.resend')} (${resendCooldown}s)` : t('forgot.resend') }}
+        </button>
       </div>
     </main>
   </div>

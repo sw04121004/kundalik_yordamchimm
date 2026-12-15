@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
-import { Star, Wrench } from 'lucide-vue-next'
+import { Star } from 'lucide-vue-next'
+import AnimatedSticker from './AnimatedSticker.vue'
 import { useServicesStore } from '../store/services'
 import { useI18n } from '../i18n'
 
@@ -46,6 +47,8 @@ function toggleFavorite(event) {
   <component
     :is="target === '#' ? 'div' : 'router-link'"
     :to="target !== '#' ? target : undefined"
+    v-tilt
+    v-ripple
     class="service-card card card-hover-lift card-interactive group relative flex flex-col gap-3.5 p-4 sm:p-5 cursor-pointer overflow-hidden rounded-2xl"
   >
     <!-- Shimmer sweep on hover -->
@@ -53,7 +56,7 @@ function toggleFavorite(event) {
       class="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
       aria-hidden="true"
     >
-      <span class="absolute inset-y-0 -left-full w-1/2 bg-gradient-to-r from-transparent via-white/8 to-transparent skew-x-[-18deg] group-hover:animate-shimmerSweep"></span>
+      <span class="absolute inset-y-0 -left-full w-1/2 bg-gradient-to-r from-transparent via-white/15 to-transparent skew-x-[-18deg] group-hover:animate-shimmerSweep"></span>
     </span>
 
     <!-- Favorite button -->
@@ -74,14 +77,10 @@ function toggleFavorite(event) {
       />
     </button>
 
-    <!-- Icon -->
-    <div
-      class="service-card-icon w-11 h-11 rounded-2xl flex items-center justify-center text-xl shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3"
-      style="box-shadow: 0 2px 8px rgba(0 0 0 / 0.08);"
-    >
+    <!-- Lively animated sticker icon -->
+    <div class="shrink-0">
       <slot name="icon">
-        <span v-if="icon" aria-hidden="true">{{ icon }}</span>
-        <Wrench v-else class="w-5 h-5" aria-hidden="true" />
+        <AnimatedSticker :name="slug" :icon="icon" size="md" />
       </slot>
     </div>
 
@@ -102,7 +101,7 @@ function toggleFavorite(event) {
 
     <!-- Arrow indicator -->
     <span
-      class="absolute bottom-3 right-3.5 text-brand-300/0 group-hover:text-brand-500/60 dark:group-hover:text-brand-400/60 transition-all duration-200 text-xs font-bold translate-x-1 group-hover:translate-x-0"
+      class="absolute bottom-3 right-3.5 text-brand-300/0 group-hover:text-brand-500/80 dark:group-hover:text-brand-400/80 transition-all duration-200 text-xs font-bold translate-x-1 group-hover:translate-x-0"
       aria-hidden="true"
     >→</span>
   </component>

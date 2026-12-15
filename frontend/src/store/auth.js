@@ -1,9 +1,16 @@
 import { defineStore } from 'pinia'
 import api from '../api/axios'
 import { extractErrorMessage, extractFieldErrors } from '../api/errors'
+import { language } from '../i18n'
 import { useAiStore } from './ai'
 import { usePlannerStore } from './planner'
 import { useServicesStore } from './services'
+
+const LOGIN_INVALID_MSG = {
+  uz: "Login yoki parol noto'g'ri.",
+  ru: 'Неверный логин или пароль.',
+  en: 'Incorrect username or password.',
+}
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -58,9 +65,11 @@ export const useAuthStore = defineStore('auth', {
         await this.fetchMe()
         return { success: true }
       } catch (error) {
+        const lang = ['uz', 'ru', 'en'].includes(language?.value) ? language.value : 'uz'
+        const fallbackMsg = LOGIN_INVALID_MSG[lang]
         const message = error.response?.status === 401
-          ? "Login yoki parol noto'g'ri."
-          : extractErrorMessage(error, "Login yoki parol noto'g'ri.")
+          ? fallbackMsg
+          : extractErrorMessage(error, fallbackMsg)
         return { success: false, message }
       } finally {
         this.loading = false
@@ -72,8 +81,10 @@ export const useAuthStore = defineStore('auth', {
         const { data } = await api.get('/auth/me/')
         this.user = data
       } catch (error) {
-        // token invalid, log the user out silently
-        this.clearTokens()
+        const status = error?.response?.status
+        if (status === 401 || status === 403) {
+          this.clearTokens()
+        }
       }
     },
 
@@ -134,14 +145,14 @@ export const useAuthStore = defineStore('auth', {
         localStorage.removeItem(`qulay_finance_migrated_v1_${currentUserId}`)
       }
 
-      // Har qanday boshqa qulay_* foydalanuvchi ma'lumotlari bo'lsa (faqat 4 ta qurilma sozlamasi qoladi)
+      // Har qanday boshqa qulay_* foydalanuvchi ma'lumotlari bo'lsa (faqat qurilma va eslatma sozlamalari qoladi)
       // Qurilma sozlamalari: qulay_language, qulay_accent, qulay_dark, qulay_animations
       try {
         const preserveKeys = new Set(['qulay_language', 'qulay_accent', 'qulay_dark', 'qulay_animations'])
         const keysToRemove = []
         for (let i = 0; i < localStorage.length; i++) {
           const key = localStorage.key(i)
-          if (key && !preserveKeys.has(key)) {
+          if (key && !preserveKeys.has(key) && !key.startsWith('qulay_reminders_enabled_')) {
             if (key.startsWith('qulay_') || key.startsWith('pomodoro')) {
               keysToRemove.push(key)
             }

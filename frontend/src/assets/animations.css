@@ -139,7 +139,8 @@ html.dark .glow-active::before {
   .animate-wiggle, .animate-shimmerSweep, .animate-stickerFloat,
   .animate-stickerPop, .animate-glowOrb, .animate-heartbeat,
   .animate-slideInLeft, .animate-slideInRight, .animate-slideInBottom,
-  .animate-scaleIn, .skeleton-shimmer {
+  .animate-scaleIn, .skeleton-shimmer,
+  .animated-sticker, .sticker-sparkle, .sticker-glyph {
     animation: none !important;
   }
   .stagger-children > *, .stagger-slide > * { animation: none !important; }
@@ -162,7 +163,10 @@ html.qulay-disable-animations .animate-slideInLeft,
 html.qulay-disable-animations .animate-slideInRight,
 html.qulay-disable-animations .animate-slideInBottom,
 html.qulay-disable-animations .animate-scaleIn,
-html.qulay-disable-animations .skeleton-shimmer { animation: none !important; }
+html.qulay-disable-animations .skeleton-shimmer,
+html.qulay-disable-animations .animated-sticker,
+html.qulay-disable-animations .sticker-sparkle,
+html.qulay-disable-animations .sticker-glyph { animation: none !important; }
 html.qulay-disable-animations .stagger-children > *,
 html.qulay-disable-animations .stagger-slide > * { animation: none !important; }
 html.qulay-disable-animations .card-interactive:hover { transform: none !important; }

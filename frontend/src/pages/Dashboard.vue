@@ -7,8 +7,9 @@ import { usePlannerStore } from '../store/planner'
 import { getTaskStatus } from '../utils/plannerReminders'
 import AppHeader from '../components/AppHeader.vue'
 import ServiceCard from '../components/ServiceCard.vue'
+import AnimatedSticker from '../components/AnimatedSticker.vue'
 import api from '../api/axios'
-import { Bot, CalendarDays, CloudSun, Layers, Search, Sparkles, Star, Sun, WalletCards } from 'lucide-vue-next'
+import { Bot, CalendarDays, CloudSun, Layers, Search, Star } from 'lucide-vue-next'
 import { useI18n } from '../i18n'
 
 const servicesStore = useServicesStore()
@@ -69,7 +70,7 @@ onMounted(() => {
   servicesStore.fetchCategories()
   servicesStore.fetchFavorites()
   aiStore.fetchConversations()
-  planner.fetchToday()
+  planner.fetchTasks()
   fetchTodayExpenses()
   window.addEventListener('finance-transactions-updated', handleFinanceUpdate)
 })
@@ -99,9 +100,13 @@ const filteredCategories = computed(() => {
     .filter(cat => cat.slug !== 'ob-havo')
     .map(cat => ({
       ...cat,
-      services: cat.services.filter(s =>
-        !AI_ONLY_SLUGS.has(s.slug) && (!q || s.name.toLowerCase().includes(q))
-      ),
+      services: cat.services.filter(s => {
+        if (AI_ONLY_SLUGS.has(s.slug)) return false
+        if (!q) return true
+        const translatedName = (t(`svc.${s.slug}.name`) || s.name).toLowerCase()
+        const translatedDesc = (t(`svc.${s.slug}.desc`) || s.description || '').toLowerCase()
+        return s.name.toLowerCase().includes(q) || translatedName.includes(q) || translatedDesc.includes(q)
+      }),
     }))
     .filter(cat => cat.services.length > 0)
 })
@@ -111,6 +116,39 @@ const isSearching = computed(() => search.value.trim().length > 0)
 
 const favoriteServices = computed(() => servicesStore.favorites.map(f => f.service))
 const aiShortcuts = PURPOSES.slice(0, 6)
+
+// Dashboard planner widget shows today's tasks first, or any scheduled/someday tasks (even 1000 years ahead!)
+const widgetTasks = computed(() => {
+  if (planner.todayTasks.length) return planner.todayTasks
+  return planner.sortedTasks
+})
+
+const widgetProgress = computed(() => {
+  if (planner.todayTotal > 0) {
+    return {
+      done: planner.todayDone,
+      total: planner.todayTotal,
+      percent: planner.todayPercent,
+      isToday: true,
+    }
+  }
+  return {
+    done: planner.totalDone,
+    total: planner.totalCount,
+    percent: planner.totalPercent,
+    isToday: false,
+  }
+})
+
+function formatTaskDue(d) {
+  if (!d) return t('dash.someday')
+  const [y, m, day] = d.split('-').map(Number)
+  const currentYear = new Date().getFullYear()
+  const opts = y !== currentYear
+    ? { year: 'numeric', day: 'numeric', month: 'short' }
+    : { day: 'numeric', month: 'short' }
+  return new Intl.DateTimeFormat(locale(), opts).format(new Date(y, m - 1, day))
+}
 
 const timeBasedPrompts = computed(() => {
   const hour = new Date().getHours()
@@ -184,15 +222,19 @@ const timeBasedPrompts = computed(() => {
   }
 })
 </script>
+
 <template>
   <div class="dashboard-page relative min-h-screen text-slate-800 dark:text-slate-100 overflow-x-hidden">
+    <div class="glow-orb w-80 h-80 -top-20 -left-24 bg-brand-400/15 dark:bg-brand-500/12" aria-hidden="true"></div>
+    <div class="glow-orb w-96 h-96 top-40 -right-32 bg-violet-400/12 dark:bg-violet-500/10" style="animation-delay: 2s" aria-hidden="true"></div>
+
     <div class="relative z-10">
       <AppHeader />
       <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
 
         <!-- Greeting + Search -->
         <section class="mb-10 animate-fadeUp text-center flex flex-col items-center">
-          <div class="inline-flex items-center gap-2.5 mb-3 px-5 py-2.5 rounded-2xl bg-white/80 dark:bg-white/5 border border-slate-200/60 dark:border-white/8 shadow-sm backdrop-blur-sm">
+          <div class="inline-flex items-center gap-3 mb-3 px-5 py-2.5 rounded-2xl bg-white/85 dark:bg-white/5 border border-slate-200/70 dark:border-white/10 shadow-sm backdrop-blur-md">
             <span class="text-xl animate-wiggle">{{ greeting.icon }}</span>
             <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
               {{ greeting.text }}<span v-if="auth.user?.first_name || auth.user?.username">, {{ auth.user.first_name || auth.user.username }}</span>!
@@ -211,21 +253,31 @@ const timeBasedPrompts = computed(() => {
         </section>
 
         <!-- Quick Actions -->
-        <section v-if="!isSearching" class="mb-10 animate-fadeUp">
+        <section v-if="!isSearching" class="mb-10 animate-fadeUp stagger-1">
           <div class="flex items-center gap-2 mb-3.5">
             <span class="w-7 h-7 rounded-lg flex items-center justify-center bg-brand-100 dark:bg-brand-900/40 text-brand-600 dark:text-brand-300"><Bot class="w-4 h-4" /></span>
             <span class="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ t('dash.ask') }}</span>
           </div>
           <div class="flex flex-wrap gap-2">
-            <router-link v-for="(a,i) in timeBasedPrompts" :key="i" :to="{ name: 'ai-assistant', query: { q: a.prompt, p: a.purpose } }" class="inline-flex items-center px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 border bg-white/80 dark:bg-white/4 border-slate-200/70 dark:border-white/8 text-slate-700 dark:text-slate-200 hover:border-brand-400/50 hover:text-brand-700 dark:hover:text-brand-300 hover:bg-brand-50/60 dark:hover:bg-brand-900/20 hover:-translate-y-0.5 shadow-sm backdrop-blur-sm">{{ a.text }}</router-link>
-            <router-link :to="{ name: 'weather' }" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 border border-sky-200/70 dark:border-sky-700/40 bg-sky-50/80 dark:bg-sky-900/20 text-sky-800 dark:text-sky-200 hover:-translate-y-0.5 shadow-sm">
-              <CloudSun class="w-4 h-4" /> {{ t('weather.title') }}
+            <router-link
+              v-for="(a,i) in timeBasedPrompts"
+              :key="i"
+              v-ripple
+              :to="{ name: 'ai-assistant', query: { q: a.prompt, p: a.purpose } }"
+              class="inline-flex items-center px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 border bg-white/85 dark:bg-white/5 border-slate-200/70 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-brand-400/50 hover:text-brand-700 dark:hover:text-brand-300 hover:bg-brand-50/70 dark:hover:bg-brand-900/20 hover:-translate-y-0.5 shadow-sm backdrop-blur-sm"
+            >{{ a.text }}</router-link>
+            <router-link
+              v-ripple
+              :to="{ name: 'weather' }"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all duration-200 border border-sky-200/70 dark:border-sky-700/40 bg-sky-50/85 dark:bg-sky-900/25 text-sky-800 dark:text-sky-200 hover:-translate-y-0.5 shadow-sm"
+            >
+              <CloudSun class="w-4 h-4 animate-float" /> {{ t('weather.title') }}
             </router-link>
           </div>
         </section>
 
         <!-- Mening kunim -->
-        <section v-if="!isSearching" class="mb-10 animate-fadeUp">
+        <section v-if="!isSearching" class="mb-10 animate-fadeUp stagger-2">
           <div class="flex items-center gap-2 mb-3.5">
             <span class="w-7 h-7 rounded-lg flex items-center justify-center bg-brand-100 dark:bg-brand-900/40 text-brand-600 dark:text-brand-300"><CalendarDays class="w-4 h-4" /></span>
             <h2 class="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-widest">{{ t('dash.myDay') }}</h2>
@@ -233,31 +285,38 @@ const timeBasedPrompts = computed(() => {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 
             <!-- Planner Widget -->
-            <router-link :to="{ name: 'planner' }" class="card card-hover-lift card-interactive p-5 group relative overflow-hidden">
+            <router-link v-tilt v-ripple :to="{ name: 'planner' }" class="card card-hover-lift card-interactive p-5 group relative overflow-hidden">
               <div class="absolute -top-8 -right-8 w-28 h-28 rounded-full bg-gradient-to-br from-brand-200/35 to-indigo-200/25 dark:from-brand-800/25 dark:to-indigo-900/15 blur-2xl pointer-events-none"></div>
               <div class="flex items-center justify-between mb-4 relative">
                 <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-xl flex items-center justify-center text-brand-600 dark:text-brand-300 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3 shrink-0" style="background:linear-gradient(135deg,rgb(var(--brand-50)),rgb(var(--brand-100)));border:1.5px solid rgb(var(--brand-200)/0.6)">
-                    <CalendarDays class="w-5 h-5" />
-                  </div>
+                  <AnimatedSticker name="planner" size="sm" />
                   <div>
-                    <p class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 dark:group-hover:text-brand-300 transition-colors">{{ t('dash.plan') }}</p>
+                    <p class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 dark:group-hover:text-brand-300 transition-colors">
+                      {{ widgetProgress.isToday ? t('dash.plan') : t('dash.allPlans') }}
+                    </p>
                     <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('dash.tasks') }}</p>
                   </div>
                 </div>
-                <span v-if="planner.todayTotal > 0" class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-brand-100/80 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300 border border-brand-200/60 dark:border-brand-700/40">{{ planner.todayDone }}/{{ planner.todayTotal }} {{ t('dash.done') }}</span>
+                <span v-if="widgetProgress.total > 0" class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-brand-100/80 text-brand-700 dark:bg-brand-900/50 dark:text-brand-300 border border-brand-200/60 dark:border-brand-700/40">
+                  {{ widgetProgress.done }}/{{ widgetProgress.total }} {{ t('dash.done') }}
+                </span>
               </div>
-              <template v-if="planner.todayTotal > 0">
+              <template v-if="widgetTasks.length > 0">
                 <div class="h-1.5 rounded-full overflow-hidden mb-3.5" style="background:rgba(99 120 190/0.10)">
-                  <div class="h-full rounded-full transition-all duration-700" style="background:linear-gradient(90deg,rgb(var(--brand-400)),rgb(var(--brand-600)))" :style="{width:Math.max(planner.todayPercent,4)+'%'}"></div>
+                  <div class="h-full rounded-full transition-all duration-700" style="background:linear-gradient(90deg,rgb(var(--brand-400)),rgb(var(--brand-600)))" :style="{ width: Math.max(widgetProgress.percent, 4) + '%' }"></div>
                 </div>
                 <ul class="space-y-1.5">
-                  <li v-for="task in planner.todayTasks.slice(0,3)" :key="task.id" class="flex items-center gap-2 text-sm">
-                    <span :class="task.is_done?'text-emerald-500':'text-slate-300 dark:text-slate-600'" class="shrink-0"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg></span>
-                    <span :class="task.is_done?'text-slate-400 line-through':'text-slate-700 dark:text-slate-300'" class="truncate font-medium">{{ task.title }}</span>
-                    <span v-if="!task.is_done && getTaskStatus(task)==='overdue'" class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300 shrink-0 ml-auto">{{ t('planner.status.overdue') }}</span>
-                    <span v-else-if="!task.is_done && getTaskStatus(task)==='approaching'" class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 shrink-0 ml-auto animate-pulse">{{ t('planner.status.approaching') }}</span>
-                    <span v-else-if="task.due_time" class="ml-auto text-xs text-slate-400 shrink-0 font-mono">{{ task.due_time.slice(0,5) }}</span>
+                  <li v-for="task in widgetTasks.slice(0, 3)" :key="task.id" class="flex items-center gap-2 text-sm">
+                    <span :class="task.is_done ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-600'" class="shrink-0">
+                      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    </span>
+                    <span :class="task.is_done ? 'text-slate-400 line-through' : 'text-slate-700 dark:text-slate-300'" class="truncate font-medium">{{ task.title }}</span>
+                    <span v-if="!task.is_done && getTaskStatus(task) === 'overdue'" class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-300 shrink-0 ml-auto">{{ t('planner.status.overdue') }}</span>
+                    <span v-else-if="!task.is_done && getTaskStatus(task) === 'approaching'" class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300 shrink-0 ml-auto animate-pulse">{{ t('planner.status.approaching') }}</span>
+                    <span v-else-if="!widgetProgress.isToday || task.due_date !== todayISO()" class="ml-auto text-[11px] text-slate-400 shrink-0 font-medium">
+                      {{ formatTaskDue(task.due_date) }}{{ task.due_time ? ` · ${task.due_time.slice(0, 5)}` : '' }}
+                    </span>
+                    <span v-else-if="task.due_time" class="ml-auto text-xs text-slate-400 shrink-0 font-mono">{{ task.due_time.slice(0, 5) }}</span>
                   </li>
                 </ul>
               </template>
@@ -265,13 +324,11 @@ const timeBasedPrompts = computed(() => {
             </router-link>
 
             <!-- Finance Widget -->
-            <router-link :to="{ name: 'finance' }" class="card card-hover-lift card-interactive p-5 group relative overflow-hidden">
+            <router-link v-tilt v-ripple :to="{ name: 'finance' }" class="card card-hover-lift card-interactive p-5 group relative overflow-hidden">
               <div class="absolute -bottom-8 -left-8 w-28 h-28 rounded-full bg-gradient-to-br from-emerald-200/30 to-teal-200/20 dark:from-emerald-900/20 dark:to-teal-900/15 blur-2xl pointer-events-none"></div>
               <div class="flex items-center justify-between mb-4 relative z-10">
                 <div class="flex items-center gap-3">
-                  <div class="w-10 h-10 rounded-xl flex items-center justify-center text-emerald-600 dark:text-emerald-400 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3 shrink-0" style="background:linear-gradient(135deg,#d1fae5,#a7f3d0);border:1.5px solid #a7f3d080">
-                    <WalletCards class="w-5 h-5" />
-                  </div>
+                  <AnimatedSticker name="finance" size="sm" />
                   <div>
                     <p class="text-sm font-bold text-slate-800 dark:text-slate-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">{{ t('dash.money') }}</p>
                     <p class="text-xs text-slate-500 dark:text-slate-400">{{ t('dash.budget') }}</p>
@@ -282,7 +339,7 @@ const timeBasedPrompts = computed(() => {
               <div class="relative z-10 min-h-10 flex items-center">
                 <div v-if="expensesLoading" class="h-8 w-36 rounded-xl skeleton-shimmer" :aria-label="t('dash.loading')"></div>
                 <p v-else class="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-                  {{ todayExpenses === null ? '�' : new Intl.NumberFormat(locale()).format(displayedExpenses) }}
+                  {{ todayExpenses === null ? '—' : new Intl.NumberFormat(locale()).format(displayedExpenses) }}
                   <span class="text-sm font-normal text-slate-500 dark:text-slate-400 ml-1">{{ t('dash.currency') }}</span>
                 </p>
               </div>
@@ -292,7 +349,7 @@ const timeBasedPrompts = computed(() => {
         </section>
 
         <!-- AI Shortcuts -->
-        <section v-if="!isSearching" class="mb-12 animate-fadeUp">
+        <section v-if="!isSearching" class="mb-12 animate-fadeUp stagger-3">
           <div class="flex items-center justify-between mb-4">
             <div class="flex items-center gap-2">
               <span class="w-7 h-7 rounded-lg flex items-center justify-center bg-violet-100 dark:bg-violet-900/40 text-violet-600 dark:text-violet-300"><Bot class="w-4 h-4" /></span>
@@ -301,14 +358,19 @@ const timeBasedPrompts = computed(() => {
                 <p class="text-xs text-slate-400 dark:text-slate-500">{{ t('dash.chooseAi') }}</p>
               </div>
             </div>
-            <router-link :to="{ name: 'ai-assistant' }" class="text-xs font-bold text-brand-600 dark:text-brand-400 hover:text-brand-700 transition-colors">{{ t('dash.allAi') }} ></router-link>
+            <router-link :to="{ name: 'ai-assistant' }" class="text-xs font-bold text-brand-600 dark:text-brand-400 hover:text-brand-700 transition-colors">{{ t('dash.allAi') }} →</router-link>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 stagger-children">
-            <router-link v-for="sc in aiShortcuts" :key="sc.value" :to="{ name: 'ai-assistant' }" class="card card-hover-lift card-interactive p-4 flex flex-col items-center gap-2.5 group">
-              <div class="w-9 h-9 rounded-xl flex items-center justify-center bg-gradient-to-br from-violet-100 to-indigo-100 dark:from-violet-900/40 dark:to-indigo-900/30 text-violet-600 dark:text-violet-300 transition-all duration-300 group-hover:scale-110 group-hover:rotate-3">
-                <Sparkles class="w-4 h-4" />
-              </div>
-              <span class="font-bold text-slate-800 dark:text-slate-100 text-xs text-center truncate w-full group-hover:text-violet-600 dark:group-hover:text-violet-300 transition-colors">{{ t(`ai.purpose.${sc.value}`) || sc.label }}</span>
+            <router-link
+              v-for="sc in aiShortcuts"
+              :key="sc.value"
+              v-tilt
+              v-ripple
+              :to="{ name: 'ai-assistant', query: { p: sc.value } }"
+              class="card card-hover-lift card-interactive p-4 flex flex-col items-center gap-2.5 group"
+            >
+              <AnimatedSticker :name="sc.value" size="sm" />
+              <span class="font-bold text-slate-800 dark:text-slate-100 text-xs text-center truncate w-full group-hover:text-brand-600 dark:group-hover:text-brand-300 transition-colors">{{ t(`ai.purpose.${sc.value}`) || sc.label }}</span>
             </router-link>
           </div>
         </section>
@@ -326,7 +388,9 @@ const timeBasedPrompts = computed(() => {
 
         <!-- Search empty -->
         <div v-if="isSearching && !hasResults" class="text-center py-24 animate-fadeUp">
-          <div class="text-5xl mb-4 animate-bounceSoft">??</div>
+          <div class="flex justify-center mb-4">
+            <AnimatedSticker name="search" size="xl" />
+          </div>
           <p class="font-bold text-slate-700 dark:text-slate-300 text-lg">{{ t('dash.none') }}</p>
           <p class="text-sm text-slate-400 mt-1.5">{{ t('dash.tryOther') }}</p>
         </div>

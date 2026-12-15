@@ -14,20 +14,30 @@ const showGlobalError = (event) => {
   globalError.value = event?.detail?.message || t('common.unexpectedError')
 }
 
-// Foydalanuvchi tizimga kirishi bilanoq avtomatik rejalarni yuklash va eslatmalarni boshlash
+// Foydalanuvchi tizimga kirishi bilanoq rejalarni yuklash va foydalanuvchi eslatma sozlamasini sinxronlash
 watch(
   () => auth.isAuthenticated,
-  (isAuth) => {
+  async (isAuth) => {
     if (isAuth) {
-      auth.fetchMe()
-      planner.fetchTasks().then(() => {
-        planner.startNotifications()
-      })
+      if (!auth.user) {
+        await auth.fetchMe()
+      }
+      await planner.fetchTasks()
+      planner.syncRemindersForUser(auth.user?.id)
     } else {
       planner.stopNotifications()
     }
   },
   { immediate: true }
+)
+
+watch(
+  () => auth.user?.id,
+  (userId) => {
+    if (auth.isAuthenticated && userId) {
+      planner.syncRemindersForUser(userId)
+    }
+  }
 )
 
 onMounted(() => {

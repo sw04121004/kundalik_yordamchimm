@@ -10,6 +10,7 @@ export const API_BASE_URL = `${(import.meta.env.VITE_API_BASE_URL || defaultBase
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 45000,
 })
 
 api.interceptors.request.use((config) => {
@@ -50,6 +51,7 @@ api.interceptors.response.use(
       originalRequest?.url?.includes('/auth/login') ||
       originalRequest?.url?.includes('/auth/register') ||
       originalRequest?.url?.includes('/auth/refresh') ||
+      originalRequest?.url?.includes('/auth/logout') ||
       originalRequest?.url?.includes('/auth/password-reset/')
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthEndpoint) {

@@ -260,17 +260,24 @@ def send_password_reset_email(to_email, code, lang="uz"):
     provider = getattr(settings, "EMAIL_PROVIDER", "brevo").lower().strip()
 
     if provider == "brevo":
-        return send_brevo_email(to_email, subject, text_content, html_content)
-    else:
-        from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "") or getattr(settings, "EMAIL_FROM", "noreply@qulay.uz")
-        send_mail(
-            subject,
-            text_content,
-            from_email,
-            [to_email],
-            fail_silently=False,
-        )
-        return True
+        try:
+            return send_brevo_email(to_email, subject, text_content, html_content)
+        except Exception:
+            # If SMTP is also configured, fall back to SMTP before failing
+            if getattr(settings, "EMAIL_HOST", "").strip() and getattr(settings, "EMAIL_BACKEND", "").endswith("smtp.EmailBackend"):
+                logger.warning("Brevo delivery failed; falling back to SMTP.", exc_info=True)
+            else:
+                raise
+
+    from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "") or getattr(settings, "EMAIL_FROM", "noreply@qulay.uz")
+    send_mail(
+        subject,
+        text_content,
+        from_email,
+        [to_email],
+        fail_silently=False,
+    )
+    return True
 
 
 class PasswordResetRequestView(APIView):

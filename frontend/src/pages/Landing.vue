@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import LanguageSwitcher from '../components/LanguageSwitcher.vue'
+import AnimatedSticker from '../components/AnimatedSticker.vue'
 import { useI18n } from '../i18n'
 
 const { language } = useI18n()
@@ -25,20 +26,20 @@ const copy = computed(() => ({
 }[language.value] || { login:'Kirish', register:'Ro‘yxatdan o‘tish', badge:'✨ 100% bepul onlayn xizmatlar', lead:'Kundalik ishlaringiz uchun kerakli', online:'onlayn xizmatlar', end:' — bitta joyda.', intro:'Hisoblang, konvertatsiya qiling, matn va rasmlarni tahrirlang, parol yarating — barchasi tez, qulay va bepul.', use:'Xizmatlardan foydalanish', aiTitle:'AI Yordamchi bilan tanishing', aiText:'Dasturlash, ta’lim, matn, tarjima, CV va g‘oyalar bo‘yicha tabiiy yordam oling.', try:'Sinab ko‘rish →', what:'Kundalik Yordamchi nimalar qila oladi?', sub:'Sizga foydali bo‘ladigan vositalar', start:'Hoziroq bepul boshlash', how:'Kundalik Yordamchi qanday ishlaydi?', privacy:'Maxfiylik', terms:'Foydalanish shartlari', contact:'Aloqa', footer:'Barcha xizmatlar bepul va reklamasiz.' }))
 
 const capabilities = [
-  { icon: '🤖', title: 'AI Yordamchi', desc: 'Dasturlash, ta’lim, matn, tarjima, CV va g‘oyalar bo‘yicha suhbat' },
-  { icon: '🧮', title: 'Hisob-kitob qilish', desc: 'Foiz, oddiy va o‘rtacha qiymat hisob-kitoblari' },
-  { icon: '🔄', title: 'Birliklarni konvertatsiya qilish', desc: 'Uzunlik, og‘irlik va harorat birliklari' },
-  { icon: '📅', title: 'Sana va vaqtni hisoblash', desc: 'Sanalar farqi va kunlarni hisoblash' },
-  { icon: '📝', title: 'Matn bilan ishlash', desc: 'So‘z sanash, registr va tozalash vositalari' },
-  { icon: '🔐', title: 'Parol yaratish', desc: 'Kuchli va xavfsiz parollar generatori' },
-  { icon: '🎲', title: 'Tasodifiy son yaratish', desc: 'Istalgan oraliqda random sonlar' },
-  { icon: '🖼️', title: 'Rasmlar bilan ishlash', desc: 'Rasm o‘lchami, formati va hajmini o‘zgartirish' },
+  { sticker: 'general', title: 'AI Yordamchi', desc: 'Dasturlash, ta’lim, matn, tarjima, CV va g‘oyalar bo‘yicha suhbat' },
+  { sticker: 'oddiy-kalkulyator', title: 'Hisob-kitob qilish', desc: 'Foiz, oddiy va o‘rtacha qiymat hisob-kitoblari' },
+  { sticker: 'valyuta-konvertori', title: 'Birliklarni konvertatsiya qilish', desc: 'Uzunlik, og‘irlik va harorat birliklari' },
+  { sticker: 'sana-farqi', title: 'Sana va vaqtni hisoblash', desc: 'Sanalar farqi va kunlarni hisoblash' },
+  { sticker: 'soz-belgi-sanagich', title: 'Matn bilan ishlash', desc: 'So‘z sanash, registr va tozalash vositalari' },
+  { sticker: 'parol-generatori', title: 'Parol yaratish', desc: 'Kuchli va xavfsiz parollar generatori' },
+  { sticker: 'random-son-generatori', title: 'Tasodifiy son yaratish', desc: 'Istalgan oraliqda random sonlar' },
+  { sticker: 'rasm-filtrlari', title: 'Rasmlar bilan ishlash', desc: 'Rasm o‘lchami, formati va hajmini o‘zgartirish' },
 ]
 
 const steps = [
-  { icon: '1️⃣', title: 'Ro‘yxatdan o‘ting', desc: 'Bir necha soniyada bepul hisob yarating' },
-  { icon: '2️⃣', title: 'Kerakli vositani tanlang', desc: 'Qidiring yoki kategoriyalar orqali toping, yoki AI yordamchidan so‘rang' },
-  { icon: '3️⃣', title: 'Natijani darhol oling', desc: 'Hisob-kitob, konvertatsiya yoki AI javobi — bir zumda' },
+  { sticker: 'step-1', title: 'Ro‘yxatdan o‘ting', desc: 'Bir necha soniyada bepul hisob yarating' },
+  { sticker: 'step-2', title: 'Kerakli vositani tanlang', desc: 'Qidiring yoki kategoriyalar orqali toping, yoki AI yordamchidan so‘rang' },
+  { sticker: 'step-3', title: 'Natijani darhol oling', desc: 'Hisob-kitob, konvertatsiya yoki AI javobi — bir zumda' },
 ]
 
 // Hero sarlavhasi so'z-bo'yicha animatsiya bilan chiqishi uchun
@@ -94,17 +95,17 @@ const heroWords = computed(() =>
     <section class="max-w-5xl mx-auto px-4 sm:px-6 pb-20">
       <div
         v-reveal
-        class="card p-6 sm:p-8 bg-gradient-to-br from-brand-600 to-brand-800 border-none shadow-soft animate-softPulse hover:scale-[1.01] transition-transform duration-300"
+        class="card p-6 sm:p-8 bg-gradient-to-br from-brand-600 to-brand-800 border-none shadow-soft hover:scale-[1.01] transition-transform duration-300"
       >
         <div class="flex items-center gap-5 flex-wrap">
-          <div class="w-16 h-16 rounded-2xl bg-white/15 flex items-center justify-center text-4xl shrink-0">🤖</div>
+          <AnimatedSticker name="general" size="xl" />
           <div class="flex-1 min-w-[240px]">
             <h2 class="text-white font-extrabold text-xl sm:text-2xl">{{ copy.aiTitle }}</h2>
             <p class="text-brand-100 text-sm sm:text-base mt-1.5 max-w-xl">
               {{ copy.aiText }}
             </p>
           </div>
-          <router-link :to="{ name: 'register' }" class="btn-secondary shrink-0">{{ copy.try }}</router-link>
+          <router-link v-ripple :to="{ name: 'register' }" class="btn-secondary shrink-0">{{ copy.try }}</router-link>
         </div>
       </div>
     </section>
@@ -119,10 +120,11 @@ const heroWords = computed(() =>
         <div
           v-for="item in capabilities"
           :key="item.title"
-          class="group card p-5 hover:-translate-y-1 hover:shadow-soft transition-all duration-200"
+          v-tilt
+          class="group card card-hover-lift card-interactive p-5 transition-all duration-200"
         >
-          <div class="w-11 h-11 rounded-xl bg-brand-50 dark:bg-slate-700 flex items-center justify-center text-2xl mb-3 transition-transform duration-300 group-hover:scale-110 group-hover:rotate-6">
-            {{ item.icon }}
+          <div class="mb-3.5">
+            <AnimatedSticker :name="item.sticker" size="md" />
           </div>
           <h3 class="font-semibold text-slate-800 dark:text-slate-100">{{ localizeCatalog(item.title) }}</h3>
           <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 leading-snug">{{ localizeCatalog(item.desc) }}</p>
@@ -130,7 +132,7 @@ const heroWords = computed(() =>
       </div>
 
       <div v-reveal class="text-center mt-14">
-        <router-link :to="{ name: 'register' }" class="btn-primary text-base">
+        <router-link v-ripple :to="{ name: 'register' }" class="btn-primary text-base">
           {{ copy.start }}
         </router-link>
       </div>
@@ -145,9 +147,11 @@ const heroWords = computed(() =>
         <div
           v-for="step in steps"
           :key="step.title"
-          class="text-center"
+          class="text-center group flex flex-col items-center"
         >
-          <div class="text-3xl mb-3">{{ step.icon }}</div>
+          <div class="mb-3.5">
+            <AnimatedSticker :name="step.sticker" size="lg" />
+          </div>
           <h3 class="font-bold text-slate-800 dark:text-slate-100">{{ localizeCatalog(step.title) }}</h3>
           <p class="text-sm text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs mx-auto">{{ localizeCatalog(step.desc) }}</p>
         </div>
